@@ -46,6 +46,12 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
 .lvl-1{background:#1c3b4a;color:#82d8ff;border:1px solid #2c5b72}
 .lvl-0{background:#1a2936;color:#9eb3c6;border:1px solid #2a3e50}
 .empty{padding:18px 8px;color:#9bb2c7;font-size:14px}
+.readiness{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.pill{background:#0b1724;border:1px solid #213548;border-radius:8px;padding:6px 10px;font-size:13px;color:#b8cbe0}
+.pill strong{color:#f5f8fc;font-weight:600;margin-left:4px}
+.pill.hit-up{border-color:#2d8f75;background:#102b29;color:#89edd2}
+.pill.hit-down{border-color:#9e3c46;background:#2f171d;color:#ffadb3}
+.pill.hit-warn{border-color:#9c752b;background:#2e2412;color:#ffd88c}
 #test-msg{font-size:13px;color:#55e1bb}
 @media(max-width:860px){.kpis{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:770px){.grid{grid-template-columns:1fr}main{padding:12px}section{padding:16px}.kpis{grid-template-columns:1fr}}
@@ -53,12 +59,6 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
 <header><div><b>&#8383;</b> &nbsp; BTC Expansion Radar</div><div class="row"><small id="time"></small><span id="health">CONNECTING</span></div></header>
 <div id="warning" hidden></div>
 <div class="grid">
-<section><h2>BTC / USDT &nbsp; &middot; &nbsp; Binance Spot</h2><h1 id="price">&mdash;</h1><div id="phase">Waiting for data</div>
-<svg viewBox="0 0 560 145" preserveAspectRatio="none"><defs><linearGradient id="fill" x2="0" y2="1"><stop id="tint" stop-color="#55e1bb" stop-opacity=".24"/><stop offset="1" stop-opacity="0"/></linearGradient></defs><path stroke="#26394a" d="M0 35H560M0 72H560M0 110H560"/><path id="area" fill="url(#fill)"/><path id="chart" fill="none" stroke-width="3"/></svg>
-<div class="row" id="moves"></div></section>
-<section><h2>Activity &middot; last 30 seconds</h2><div id="metrics"></div><small id="summary"></small></section>
-<section><h2>Recent events &middot; SGT</h2><div id="events"></div></section>
-<section><h2>Connections &amp; context</h2><div id="feeds"></div></section>
 <section class="full" id="alert-summary-card">
   <div class="summary-head">
     <div><h2>Alert Summary &middot; Persistent History</h2><small id="cfg-line"></small></div>
@@ -78,8 +78,15 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
     <div class="kpi"><small>Last Alert</small><strong id="kpi-last">None yet</strong><span id="kpi-last-sub">Waiting for signal</span></div>
     <div class="kpi"><small>Alarm Status</small><strong id="kpi-status">Checking</strong><span id="kpi-cd">Armed</span></div>
   </div>
+  <div class="readiness" id="readiness-bar"></div>
   <div class="table-wrap" id="history-wrap"></div>
 </section>
+<section><h2>BTC / USDT &nbsp; &middot; &nbsp; Binance Spot</h2><h1 id="price">&mdash;</h1><div id="phase">Waiting for data</div>
+<svg viewBox="0 0 560 145" preserveAspectRatio="none"><defs><linearGradient id="fill" x2="0" y2="1"><stop id="tint" stop-color="#55e1bb" stop-opacity=".24"/><stop offset="1" stop-opacity="0"/></linearGradient></defs><path stroke="#26394a" d="M0 35H560M0 72H560M0 110H560"/><path id="area" fill="url(#fill)"/><path id="chart" fill="none" stroke-width="3"/></svg>
+<div class="row" id="moves"></div></section>
+<section><h2>Activity &middot; last 30 seconds</h2><div id="metrics"></div><small id="summary"></small></section>
+<section><h2>Recent events &middot; SGT</h2><div id="events"></div></section>
+<section><h2>Connections &amp; context</h2><div id="feeds"></div></section>
 </div>
 <footer>Independent BTC Smoke Alarm &nbsp; / &nbsp; Read-only public Binance Spot &amp; context feeds &nbsp; / &nbsp; Chart shows up to five minutes.</footer></main>
 <script>
@@ -106,6 +113,38 @@ function fmtAge(ts) {
   if (s < 3600) return Math.floor(s / 60) + 'm ago';
   if (s < 86400) return Math.floor(s / 3600) + 'h ago';
   return Math.floor(s / 86400) + 'd ago';
+}
+
+function renderReadiness(d, cs, a) {
+  let bar = el('readiness-bar');
+  bar.replaceChildren();
+  let scale = Number(d.vol_scale ?? 1.0);
+  let mv = d.moves || {};
+  let m30 = mv['30'], m90 = mv['90'];
+  let effE30 = (cs.early_30s ?? 0.28) * scale;
+  let effX90 = (cs.expansion_90s ?? 0.68) * scale;
+  let domNeed = cs.dominance_percent ?? 68;
+  let actNeed = cs.activity_multiple ?? 2.5;
+  let dom = d.pressure == null ? null : Math.max(d.pressure, 100 - d.pressure);
+  let act = (d.speed != null || d.volume != null) ? Math.max(d.speed || 0, d.volume || 0) : null;
+
+  let pills = [
+    ['30s Move', m30 == null ? '\u2014' : `${m30 > 0 ? '+' : ''}${m30.toFixed(2)}% / ${effE30.toFixed(2)}%`, m30 != null && Math.abs(m30) >= effE30 ? (m30 > 0 ? 'hit-up' : 'hit-down') : ''],
+    ['90s Move', m90 == null ? '\u2014' : `${m90 > 0 ? '+' : ''}${m90.toFixed(2)}% / ${effX90.toFixed(2)}%`, m90 != null && Math.abs(m90) >= effX90 ? (m90 > 0 ? 'hit-up' : 'hit-down') : ''],
+    ['Taker Flow', dom == null ? '\u2014' : `${Math.round(dom)}% ${d.pressure >= 50 ? 'Buy' : 'Sell'} / ${domNeed}%`, dom != null && dom >= domNeed ? (d.pressure >= 50 ? 'hit-up' : 'hit-down') : ''],
+    ['Activity', act == null ? '\u2014' : `${act.toFixed(1)}x / ${actNeed}x`, act != null && act >= actNeed ? 'hit-warn' : ''],
+    ['Coinbase', a.coin || '\u2014', ''],
+    ['Futures', a.perp || '\u2014', ''],
+    ['Vol Scale', `${scale.toFixed(2)}x`, scale > 1.05 ? 'hit-warn' : ''],
+  ];
+  for (let [label, val, cls] of pills) {
+    let p = document.createElement('span'), st = document.createElement('strong');
+    p.className = 'pill' + (cls ? ' ' + cls : '');
+    p.textContent = label + ': ';
+    st.textContent = val;
+    p.append(st);
+    bar.append(p);
+  }
 }
 
 function fmtCd(sec) {
@@ -144,6 +183,8 @@ function renderSummary(d) {
   el('kpi-status').className = /OFF|Issue/.test(winState) ? 'warn' : 'up';
   let cd = s.cooldowns || {};
   put('kpi-cd', `UP: ${fmtCd(cd.up_remaining_s)} \u00b7 DN: ${fmtCd(cd.down_remaining_s)}`);
+
+  renderReadiness(d, cs, a);
 
   let rows = s.recent_alerts || [];
   let nowSec = Math.floor(Date.now() / 1000);

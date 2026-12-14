@@ -52,6 +52,12 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
 .lvl-1{background:#1c3b4a;color:#82d8ff;border:1px solid #2c5b72}
 .lvl-0{background:#1a2936;color:#9eb3c6;border:1px solid #2a3e50}
 .empty{padding:18px 8px;color:#9bb2c7;font-size:14px}
+.readiness{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.pill{background:#0b1724;border:1px solid #213548;border-radius:8px;padding:6px 10px;font-size:13px;color:#b8cbe0}
+.pill strong{color:#f5f8fc;font-weight:600;margin-left:4px}
+.pill.hit-up{border-color:#2d8f75;background:#102b29;color:#89edd2}
+.pill.hit-down{border-color:#9e3c46;background:#2f171d;color:#ffadb3}
+.pill.hit-warn{border-color:#9c752b;background:#2e2412;color:#ffd88c}
 #test-msg{font-size:13px;color:#55e1bb}
 @media(max-width:860px){.kpis{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:770px){.grid{grid-template-columns:1fr}main{padding:12px}section{padding:16px}.kpis{grid-template-columns:1fr}}
@@ -71,26 +77,6 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
 </div>
 <div id="warning" hidden></div>
 <div class="grid">
-  <section>
-    <h2>BTC / USDT &nbsp; &middot; &nbsp; Binance Spot</h2>
-    <h1 id="price">&mdash;</h1>
-    <div id="phase">Connecting to Binance Spot...</div>
-    <svg viewBox="0 0 560 145" preserveAspectRatio="none"><defs><linearGradient id="fill" x2="0" y2="1"><stop id="tint" stop-color="#55e1bb" stop-opacity=".24"/><stop offset="1" stop-opacity="0"/></linearGradient></defs><path stroke="#26394a" d="M0 35H560M0 72H560M0 110H560"/><path id="area" fill="url(#fill)"/><path id="chart" fill="none" stroke-width="3"/></svg>
-    <div class="row" id="moves"></div>
-  </section>
-  <section>
-    <h2>Activity &middot; last 30 seconds</h2>
-    <div id="metrics"></div>
-    <small id="summary"></small>
-  </section>
-  <section>
-    <h2>Recent events &middot; SGT</h2>
-    <div id="events"></div>
-  </section>
-  <section>
-    <h2>Connections &amp; context</h2>
-    <div id="feeds"></div>
-  </section>
   <section class="full" id="alert-summary-card">
     <div class="summary-head">
       <div><h2>Alert Summary &middot; Browser History</h2><small id="cfg-line"></small></div>
@@ -110,7 +96,28 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
       <div class="kpi"><small>Last Alert</small><strong id="kpi-last" class="muted">None yet</strong><span id="kpi-last-sub">No alarms triggered</span></div>
       <div class="kpi"><small>Browser Alarm</small><strong id="kpi-status" class="warn">Click Arm Sound</strong><span id="kpi-cd">UP: Armed &middot; DN: Armed</span></div>
     </div>
+    <div class="readiness" id="readiness-bar"></div>
     <div class="table-wrap" id="history-wrap"></div>
+  </section>
+  <section>
+    <h2>BTC / USDT &nbsp; &middot; &nbsp; Binance Spot</h2>
+    <h1 id="price">&mdash;</h1>
+    <div id="phase">Connecting to Binance Spot...</div>
+    <svg viewBox="0 0 560 145" preserveAspectRatio="none"><defs><linearGradient id="fill" x2="0" y2="1"><stop id="tint" stop-color="#55e1bb" stop-opacity=".24"/><stop offset="1" stop-opacity="0"/></linearGradient></defs><path stroke="#26394a" d="M0 35H560M0 72H560M0 110H560"/><path id="area" fill="url(#fill)"/><path id="chart" fill="none" stroke-width="3"/></svg>
+    <div class="row" id="moves"></div>
+  </section>
+  <section>
+    <h2>Activity &middot; last 30 seconds</h2>
+    <div id="metrics"></div>
+    <small id="summary"></small>
+  </section>
+  <section>
+    <h2>Recent events &middot; SGT</h2>
+    <div id="events"></div>
+  </section>
+  <section>
+    <h2>Connections &amp; context</h2>
+    <div id="feeds"></div>
   </section>
 </div>
 <footer>Independent BTC Smoke Alarm (Browser Edition) &nbsp; / &nbsp; Read-only public Binance &amp; Coinbase feeds &nbsp; / &nbsp; Chart shows up to five minutes.</footer>
@@ -510,7 +517,40 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
     return !sec || sec <= 0 ? 'Armed' : `${Math.ceil(sec / 60)}m cooldown`;
   }
 
+  let lastObs = null;
+
+  function renderReadiness(d) {
+    const bar = el('readiness-bar');
+    bar.replaceChildren();
+    const scale = Number((d && d.vol_scale) ?? 1.0);
+    const mv = (d && d.moves) || {};
+    const m30 = mv['30'], m90 = mv['90'];
+    const effE30 = CFG.early_30s * scale;
+    const effX90 = CFG.expansion_90s * scale;
+    const dom = (d && d.pressure != null) ? Math.max(d.pressure, 100 - d.pressure) : null;
+    const act = (d && (d.speed != null || d.volume != null)) ? Math.max(d.speed || 0, d.volume || 0) : null;
+
+    const pills = [
+      ['30s Move', m30 == null ? '\u2014' : `${m30 > 0 ? '+' : ''}${m30.toFixed(2)}% / ${effE30.toFixed(2)}%`, m30 != null && Math.abs(m30) >= effE30 ? (m30 > 0 ? 'hit-up' : 'hit-down') : ''],
+      ['90s Move', m90 == null ? '\u2014' : `${m90 > 0 ? '+' : ''}${m90.toFixed(2)}% / ${effX90.toFixed(2)}%`, m90 != null && Math.abs(m90) >= effX90 ? (m90 > 0 ? 'hit-up' : 'hit-down') : ''],
+      ['Taker Flow', dom == null ? '\u2014' : `${Math.round(dom)}% ${d.pressure >= 50 ? 'Buy' : 'Sell'} / ${CFG.dominance_percent}%`, dom != null && dom >= CFG.dominance_percent ? (d.pressure >= 50 ? 'hit-up' : 'hit-down') : ''],
+      ['Activity', act == null ? '\u2014' : `${act.toFixed(1)}x / ${CFG.activity_multiple}x`, act != null && act >= CFG.activity_multiple ? 'hit-warn' : ''],
+      ['Coinbase', aux.coin || '\u2014', ''],
+      ['Futures', aux.perp || '\u2014', ''],
+      ['Vol Scale', `${scale.toFixed(2)}x`, scale > 1.05 ? 'hit-warn' : ''],
+    ];
+    for (const [label, val, cls] of pills) {
+      const p = document.createElement('span'), st = document.createElement('strong');
+      p.className = 'pill' + (cls ? ' ' + cls : '');
+      p.textContent = label + ': ';
+      st.textContent = val;
+      p.append(st);
+      bar.append(p);
+    }
+  }
+
   function renderSummary(nowSec) {
+    renderReadiness(lastObs);
     put('cfg-line', `Early ${CFG.early_30s}%/30s \u00b7 Exp ${CFG.expansion_90s}%/90s \u00b7 Shock ${CFG.shock_30s}%/30s \u00b7 Vol \u00d7(${CFG.vol_baseline_30s}% floor 1.0x) \u00b7 Venue ${CFG.venue_confirm_mode.toUpperCase()} \u00b7 Cooldown ${CFG.cooldown_minutes}m`);
     const s24 = nowSec - 86400, s7 = nowSec - 7 * 86400;
     const alarms24 = alertHistory.filter(r => r.level > 0 && r.ts >= s24);
@@ -613,6 +653,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
   }
 
   function renderUI(nowSec, d, health) {
+    lastObs = d;
     const warnMsg = health === 'OFFLINE'
       ? 'Spot stream disconnected. Reconnecting automatically...'
       : health === 'WARMING UP'
