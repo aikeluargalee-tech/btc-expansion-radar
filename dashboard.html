@@ -358,6 +358,7 @@ function buildAiPacket(d) {
   let a = d.aux || {}, s = d.alert_summary || {}, cs = s.config_summary || {}, mv = d.moves || {};
   let fmtPct = v => v == null ? 'n/a' : `${v > 0 ? '+' : ''}${Number(v).toFixed(3)}%`;
   let fmtMul = v => v == null ? 'n/a' : `${Number(v).toFixed(2)}x`;
+  let actVal = (d.speed != null || d.volume != null) ? Math.max(d.speed || 0, d.volume || 0) : null;
   let scale = Number(d.vol_scale ?? 1.0);
   let sScale = Math.min(scale, 1.40);
   let e30 = ((cs.early_30s ?? 0.28) * scale).toFixed(2);
@@ -379,11 +380,11 @@ function buildAiPacket(d) {
     `Moves: 30s ${fmtPct(mv['30'])} | 90s ${fmtPct(mv['90'])} | 5m ${fmtPct(mv['300'])} | 15m ${fmtPct(mv['900'])} | 1h ${fmtPct(mv['3600'])}`,
     ``,
     `[30-SECOND ORDER FLOW & CROSS-VENUE CONTEXT]`,
-    `Aggressive Buying: ${d.pressure == null ? 'n/a' : `${d.pressure.toFixed(0)}%`} | Trade Speed: ${fmtMul(d.speed)} | Spot Volume: ${fmtMul(d.volume)}`,
+    `Aggressive Buying: ${d.pressure == null ? 'n/a' : `${d.pressure.toFixed(0)}%`} | Trade Speed: ${fmtMul(d.speed)} | Spot Volume: ${fmtMul(d.volume)} | Activity (max speed/vol): ${fmtMul(actVal)}`,
     `Coinbase 30s: ${a.coin || 'n/a'} | Futures Net Flow (${a.futures_src || 'Auto'}): ${a.perp || 'n/a'} | Liquidations 30s: ${a.liq || 'n/a'} | Open Interest 1m: ${a.oi || 'n/a'}`,
     ``,
     `[V2 REGIME & TRIGGER READINESS]`,
-    `Vol Scale: ${scale.toFixed(2)}x (sigma_30s=${d.vol_30s == null ? 'n/a' : `${Number(d.vol_30s).toFixed(3)}%`}) | Venue Gate (${(cs.venue_confirm_mode || 'both').toUpperCase()}): ${d.venue_confirm || 'n/a'}`,
+    `Vol Scale: ${scale.toFixed(2)}x (sigma_30s=${d.vol_30s == null ? 'n/a' : `${Number(d.vol_30s).toFixed(3)}%`}) | Venue Gate (${(cs.venue_confirm_mode || 'both').toUpperCase()}): ${d.venue_confirm || 'n/a'} (fail-open if aux offline -> falls back to live venue or Spot only)`,
     `Active Thresholds: Early >=${e30}%/30s or ${e90}%/90s | Exp >=${x90}%/90s or ${x5m}%/5m | Shock >=${s30}%/30s or ${s90}%/90s`,
     `Filters: Taker >=${cs.dominance_percent ?? 68}% | Activity >=${cs.activity_multiple ?? 2.5}x | Cooldowns: UP ${fmtCd(cd.up_remaining_s)}, DOWN ${fmtCd(cd.down_remaining_s)}`,
     ``,
