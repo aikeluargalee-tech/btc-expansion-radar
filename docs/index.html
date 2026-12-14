@@ -196,7 +196,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
 </style>
 <main id="dashboard">
 <header>
-  <div class="brand"><b>₿</b> BTC Expansion Radar <small>V2.6</small></div>
+  <div class="brand"><b>₿</b> BTC Expansion Radar <small>V2.7</small></div>
   <div class="row"><small id="time"></small><span id="health" class="warn">CONNECTING</span></div>
 </header>
 <div class="switchrow">
@@ -223,6 +223,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
       <div><strong>What to watch</strong><span id="tf-watch">Waiting for price history.</span></div>
       <div><strong>Risk</strong><span id="tf-risk">No assessment yet.</span></div>
     </div>
+    <small class="help" id="tf-method" hidden>These prices update every second. The percentage recovered or given back compares the last 5 minutes with the previous 10 minutes.</small>
   </section>
   <section class="full" id="alert-summary-card">
     <div class="overview">
@@ -1075,55 +1076,82 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
     const [a,b,c] = signs;
     const available = signs.filter(x => x !== null);
     const describe = (title, meaning, watch, risk) => ({title,meaning,watch,risk,signs});
+    // A 5m move against a 15m move has retraced part of the previous ten minutes.
+    // Normalize both earlier prices to the current price so overlapping returns
+    // are never added together or treated as independent observations.
+    if (a && b && a === -b) {
+      const five = 1 / (1 + values[0] / 100);
+      const fifteen = 1 / (1 + values[1] / 100);
+      const share = Math.round(100 * Math.abs((1 - five) / (five - fifteen)));
+      const fraction = share < 1 ? 'less than 1%' : share > 99 ? 'almost all' : 'about ' + share + '%';
+      const falling = a < 0;
+      const hourly = c == null ? 'The hourly picture is still unknown.' :
+        c === 0 ? 'Price is close to where it was an hour ago.' :
+        c > 0 ? 'Bitcoin is still above its price an hour ago.' : 'Bitcoin is still below its price an hour ago.';
+      if (falling) return describe(
+        c === -1 ? 'The recovery is showing signs of weakness' :
+        c === 1 ? 'A pullback has trimmed the recent gain' : 'Bitcoin has given back part of its recent gain',
+        'In the last 5 minutes, Bitcoin gave back ' + fraction + ' of the gain from the preceding 10 minutes. ' + hourly,
+        'Watch whether the price climbs back to where it was 5 minutes ago or loses the rest of the 15-minute gain.',
+        c === -1 ? 'If the remaining gain disappears, the earlier decline could resume.' :
+        'A pullback can deepen, but the recent gain has not yet been erased.');
+      return describe(
+        c === 1 ? 'The pullback is easing' :
+        c === -1 ? 'A short rebound within a wider decline' : 'Bitcoin has recovered part of its recent loss',
+        'In the last 5 minutes, Bitcoin recovered ' + fraction + ' of the loss from the preceding 10 minutes. ' + hourly,
+        'Watch whether Bitcoin can regain its price from 15 minutes ago or falls back toward its price from 5 minutes ago.',
+        c === -1 ? 'The rebound could fade while the wider decline continues.' :
+        'The bounce has not yet erased the recent loss.');
+    }
     if (available.length < 3) {
       const missing = names.filter((_,i) => signs[i] === null).join(' and ');
-      const partial = available.length === 2 && available[0] === available[1] && available[0] ?
-        'Both available periods are ' + (available[0] > 0 ? 'up.' : 'down.') : 'The full picture is still forming.';
-      return describe('Waiting for price history',partial,'Waiting for ' + missing + ' of price history.',
-        'Missing readings are excluded from the comparison.');
+      const pair = a && a === b;
+      return describe(pair ? (a > 0 ? 'Short-term gains are holding' : 'Short-term losses remain') : 'Waiting for more price history',
+        pair ? 'The 5-minute and 15-minute changes agree. The hourly direction is unknown.' :
+        'There is too little information to judge the wider move.',
+        'Waiting for ' + missing + ' of price history.',
+        'A missing reading tells us nothing about price direction.');
     }
     if (!a && !b && !c) return describe('Little change across all three periods',
-      'Bitcoin is close to each of the three earlier prices.',
-      'Watch for a move that holds across more than one period.',
-      'A flat reading can hide swings between the endpoints.');
+      'Bitcoin is close to each earlier price. No direction stands out.',
+      'Watch whether a move away from this price lasts beyond the first few minutes.',
+      'Prices may have moved sharply and returned to the same level.');
     if (a && a === b && b === c) {
-      return a > 0 ? describe('Bitcoin is up across all three periods',
-        'The price is higher than it was 5 minutes, 15 minutes and an hour ago.',
-        'Watch whether the 5-minute gain holds while the longer periods stay positive.',
-        'A pullback can start even while all three readings are positive.') :
-        describe('Bitcoin is down across all three periods',
-        'The price is lower than it was 5 minutes, 15 minutes and an hour ago.',
-        'Watch whether the 5-minute decline eases while the longer periods remain negative.',
-        'A rebound can start even while all three readings are negative.');
-    }
-    if (a && b === c && b === -a) {
-      return a > 0 ? describe('A short rebound within a wider decline',
-        'Bitcoin rose over 5 minutes but remains below its 15-minute and 1-hour prices.',
-        'Watch whether the 15-minute change turns positive while the 5-minute gain holds.',
-        'The rebound could fade before the wider decline ends.') :
-        describe('A short pullback within a wider rise',
-        'Bitcoin fell over 5 minutes but remains above its 15-minute and 1-hour prices.',
-        'Watch whether the 15-minute change also turns negative.',
-        'A short dip alone does not confirm a downward reversal.');
+      return a > 0 ? describe('Gains are holding across all three periods',
+        'Bitcoin is above all three earlier prices. The latest five minutes have added to the hourly gain.',
+        'Watch whether Bitcoin keeps its latest gain or slips back below its price from 5 minutes ago.',
+        'All three readings overlap. They cannot tell us how long the rise will last.') :
+        describe('Losses remain across all three periods',
+        'Bitcoin is below all three earlier prices. The latest five minutes have added to the hourly loss.',
+        'Watch whether Bitcoin can recover its price from 5 minutes ago and hold it.',
+        'The decline may reverse even while the longer readings remain negative.');
     }
     if (a && a === b && c === -a) {
-      return a > 0 ? describe('A recovery is developing',
-        'Bitcoin is up over 5 and 15 minutes but still below its price an hour ago.',
-        'Watch whether the hourly change turns positive while the shorter gains hold.',
-        'The recovery could stall before it reverses the hourly loss.') :
-        describe('Bitcoin is down over 5 and 15 minutes',
-        'Bitcoin is down over 5 and 15 minutes but still above its price an hour ago.',
-        'Watch whether the hourly gain disappears while both shorter changes stay negative.',
-        'The two shorter declines alone do not confirm a lasting downturn.');
+      return a > 0 ? describe('A recovery is developing, but the hourly loss remains',
+        'The recent rise has recovered some of the earlier drop. Bitcoin still has ground to make up.',
+        'Watch whether Bitcoin regains its price from an hour ago while the shorter gains hold.',
+        'The recovery could stall before the hourly loss is erased.') :
+        describe('A pullback is eating into the hourly gain',
+        'The decline has reduced the earlier gain, but Bitcoin is still above its price from an hour ago.',
+        'Watch whether Bitcoin holds above the earlier hourly price or gives up the remaining gain.',
+        'The pullback could deepen. A lasting downturn is still unconfirmed.');
     }
-    if (a && a === c && b === -a) return describe('The 15-minute move differs',
-      'Bitcoin is ' + (a > 0 ? 'up' : 'down') + ' over 5 minutes and 1 hour, but the 15-minute change points the other way.',
-      'Watch whether the 15-minute reading joins the other two.',
-      'Choosing just one period could give a misleading impression.');
-    return describe('No shared direction yet',
-      'At least one period shows less than 0.005% change. It is shown as flat.',
-      'Watch whether the three price changes begin pointing the same way.',
-      'Small fluctuations can change the direction shown.');
+    if (!a) return describe('Little net change in the last 5 minutes',
+      b > 0 ? 'Bitcoin has held most of its 15-minute gain, with little change in the last 5 minutes.' :
+      b < 0 ? 'Bitcoin is nearly flat over the last 5 minutes, but the 15-minute loss remains.' :
+      'The price is close to both recent readings despite a change over the hour.',
+      'Watch which direction the price takes as it moves away from this level.',
+      'A pause alone cannot confirm a reversal.');
+    if (!b) return describe('Bitcoin is back near its price from 15 minutes ago',
+      a > 0 ? 'A recent bounce has undone most of the earlier dip.' : 'A recent drop has erased most of the earlier rise.',
+      'Watch whether the latest move continues beyond that earlier price.',
+      'The price could swing back through this level.');
+    return describe(a > 0 ? 'A rise has brought Bitcoin back near its hourly starting price' :
+      'A decline has brought Bitcoin back near its hourly starting price',
+      'The recent move has offset an earlier move in the opposite direction.',
+      'Watch whether Bitcoin moves beyond its price from an hour ago and stays there.',
+      'A nearly flat hour can hide large moves in both directions.');
+
   }
 
   function renderCombined(d) {
@@ -1132,6 +1160,16 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
     const approx = !offline && values[2] == null && Number.isFinite(d.hourEstimate);
     if (approx) values[2] = d.hourEstimate;
     const result = combinedView(values);
+    const [short,medium] = result.signs;
+    el('tf-method').hidden = !(short && medium && short === -medium);
+    if (short && medium && short === -medium) {
+      const reference = i => (d.price / (1 + values[i] / 100)).toLocaleString('en-US', {
+        minimumFractionDigits: 2, maximumFractionDigits: 2
+      });
+      result.watch = short < 0 ?
+        'A return to ' + reference(0) + ' USDT would undo the latest dip. A fall to ' + reference(1) + ' would erase the 15-minute gain.' :
+        'A rise to ' + reference(1) + ' USDT would erase the 15-minute loss. A return to ' + reference(0) + ' would undo the bounce.';
+    }
     ['five','fifteen','hour'].forEach((id,i) => {
       const n = result.signs[i], v = values[i];
       put(id,(i===2 && approx ? '≈ ' : '') + (n == null ? (offline ? '—' : 'Waiting') :
@@ -1142,7 +1180,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
     put('tf-meaning',offline ? 'The radar needs a fresh Bitcoin price.' : result.meaning);
     put('tf-watch',offline ? 'Wait for the live price feed to return.' : result.watch);
     put('tf-risk',offline ? 'No current assessment is available.' : result.risk);
-    put('tf-note',approx ? '≈ The hourly change uses a nearby minute price until a full hour of samples is available.' : '');
+    put('tf-note',approx ? '≈ The hourly reading is estimated from a nearby minute price.' : '');
   }
   function computeHourlyMove(p, nowSec) {
     if (detector.rows.length > 3600) return detector.rows[detector.rows.length - 3601][1] ? 100 * (p / detector.rows[detector.rows.length - 3601][1] - 1) : null;
@@ -1760,7 +1798,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
       return entry ? Math.max(0, CFG.cooldown_minutes * 60 - Math.max(0, nowSec - entry[1])) : 0;
     };
     const linesOut = [
-      `=== BTC EXPANSION RADAR V2.6 · AI DATA PACKET ===`,
+      `=== BTC EXPANSION RADAR V2.7 · AI DATA PACKET ===`,
       `Timestamp: ${fmtSGT(nowSec, true)} SGT | Source: Browser Viewer (GitHub Pages)`,
       `Health: ${d.health || 'n/a'} | Phase: ${d.phase || 'n/a'} | Spot History: ${Math.min(3600, Math.max(0, (d.seconds || 1) - 1))}s`,
       ``,
