@@ -92,18 +92,58 @@ summary{cursor:pointer;color:#abdaff;font-size:15px;font-weight:600;padding:11px
 .btn{min-height:35px}
 @media(max-width:820px){.overview{grid-template-columns:1fr;gap:14px}#checks{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis{grid-template-columns:1fr 1fr}.kpi:last-child{grid-column:1/-1}.measure{padding:10px}.measure strong{font-size:18px}header{flex-wrap:wrap;gap:10px}#alert-summary-card{padding:14px}.checkhead small{font-size:13px}}
 @media(max-width:390px){.measure small{font-size:12px}.measure strong{font-size:16px}.kpi{padding:9px}}
+
+#dashboard:not(.pro) .expert,#dashboard.pro .simple,[hidden]{display:none!important}
+body{font-family:"Segoe UI",system-ui,sans-serif}
+header{margin-bottom:14px;flex-wrap:wrap;gap:10px}
+.brand{font-weight:650;font-size:clamp(17px,3vw,22px)}
+.brand b{font-size:24px;margin-right:6px}
+.switchrow,.split{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.switchrow{margin-bottom:16px}
+.modes{display:inline-flex;padding:4px;background:#102132;border:1px solid #294459;border-radius:13px;max-width:100%}
+.modes button{font:inherit;font-size:14px;font-weight:600;background:none;color:#bcd1df;border:0;border-radius:9px;padding:10px 16px;cursor:pointer}
+.modes [aria-pressed=true]{background:#92e6cd;color:#08262a}
+button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ffc968;outline-offset:3px}
+#alert-summary-card{background:linear-gradient(115deg,#11293b,#101f2e 65%)}
+#alert-summary-card aside small{display:block;line-height:1.45}
+#price{font-variant-numeric:tabular-nums;letter-spacing:-1px}
+#chart-note,#flow-note,#context-note,#data-note{line-height:1.5;color:#b8cfe2;font-size:14px;margin:9px 0}
+#moves{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+#moves div{padding:9px 2px;border-top:1px solid #30495b}
+#moves strong{font-size:15px}
+#chart-box svg{margin:6px 0}
+.pressure{margin:17px 0 10px;border-radius:6px;background:#2a4050;height:14px;display:flex;overflow:hidden}
+#buy-part{background:#55e1bb}
+#sell-part{background:#ff8c93}
+#buy-label,#sell-label{font-variant-numeric:tabular-nums}
+#plain-activity .line,#plain-feeds .line{font-size:14px;align-items:baseline;gap:6px}
+#plain-activity strong,#plain-feeds strong{font-size:14px;font-weight:600;color:#e7f3ff}
+#simple-events .line,.event-entry{font-size:15px;line-height:1.5}
+.event-entry{border-top:1px solid #273e51;padding:10px 0}
+.event-entry small{display:block}
+#history-wrap{max-height:420px}
+#history-card .controls{margin-bottom:8px}
+#simple-events{margin-top:8px}
+#dashboard:not(.pro) .measure{background:#0c1d2b}
+#dashboard:not(.pro) .checkhead small{max-width:630px;line-height:1.45}
+.help{display:block;font-size:13px;color:#aec6d8;line-height:1.55;margin-top:8px}
+#context-note{margin:0 0 12px}
+#toast-banner{max-width:min(380px,calc(100vw - 40px))}
+.grid>*{min-width:0}
+@media(max-width:770px){.grid{grid-template-columns:minmax(0,1fr)}.switchrow{gap:10px}.modes{width:100%}.modes button{flex:1;padding:10px 4px;font-size:13px}.switchrow small{font-size:12px}.row{flex-wrap:wrap}#moves{grid-template-columns:repeat(3,minmax(0,1fr))}#moves strong{font-size:14px}#history-card .controls{gap:5px}.btn{padding:8px 9px}#price{font-size:33px}#time{font-size:13px}.line{overflow-wrap:anywhere}}
 </style>
-<main>
+<main id="dashboard">
 <header>
-  <div><b>&#8383;</b> &nbsp; BTC Expansion Radar V2.2 <small>&middot; Browser Viewer</small></div>
-  <div class="row">
-    <small id="time"></small>
-    <span id="health" class="warn">CONNECTING</span>
-  </div>
+  <div class="brand"><b>₿</b> BTC Expansion Radar <small>V2.3</small></div>
+  <div class="row"><small id="time"></small><span id="health" class="warn">CONNECTING</span></div>
 </header>
-<div class="notice">
-  <span>Keep this tab open and arm sound to hear alerts. Background tabs can pause. Use the Windows app for continuous monitoring.</span>
-  <a class="btn" href="https://github.com/aikeluargalee-tech/btc-expansion-radar" target="_blank" rel="noopener">GitHub Repo</a>
+<div class="switchrow">
+  <div class="modes" role="group" aria-label="Dashboard view">
+    <button id="simple-btn" aria-pressed="true">Beginner Mode</button>
+    <button id="pro-btn" aria-pressed="false">Professional Mode</button>
+  </div>
+  <small class="simple">Plain English · Malaysia / Singapore time (UTC+8)</small>
+  <small class="expert">Live metrics · Browser session · UTC+8</small>
 </div>
 <div id="warning" hidden></div>
 <div class="grid">
@@ -121,11 +161,13 @@ summary{cursor:pointer;color:#abdaff;font-size:15px;font-weight:600;padding:11px
           <button class="btn test-btn" id="test-alarm-btn">Test Alarm</button>
         </div>
         <small id="kpi-cd">Checking repeat alerts…</small>
+        <span class="help">Keep this tab open. Background tabs can pause. Test Alarm plays a sample and enables sound.</span>
         <div id="test-msg" role="status"></div>
       </aside>
     </div>
-    <div class="checkhead"><h2>Early warning checks</h2><small>One price target + matching pressure + high activity</small></div>
+    <div class="checkhead"><h2>Early warning checks</h2><small id="check-help">Waiting for price and trading activity.</small></div>
     <div id="checks"></div>
+    <small class="simple help">An early warning needs a price move, matching pressure and high activity for three consecutive checks. Available exchange data must agree. The bars show progress toward each target, not the odds of a future move.</small>
     <div id="venue-note">Waiting for Coinbase and futures data…</div>
     <details>
       <summary>What do the alert levels mean?</summary>
@@ -137,16 +179,58 @@ summary{cursor:pointer;color:#abdaff;font-size:15px;font-weight:600;padding:11px
         <div><strong>Fading</strong> The last move has cooled. This does not establish a reversal.</div>
       </div>
     </details>
-    <details>
+    <details class="expert" open>
       <summary>Advanced settings &amp; live thresholds</summary>
       <p id="cfg-line"></p>
       <div class="readiness" id="readiness-bar"></div>
       <small>Activity uses the larger increase in trade count or BTC volume versus the preceding baseline. Pressure is the share of BTC volume from buyers or sellers taking available orders. Early and Expansion need three consecutive directional checks. Shock uses a separate Coinbase check when available. A stronger alert can override the repeat timer.</small>
     </details>
   </section>
+  <section id="chart-box">
+    <h2 class="simple">Bitcoin price · USDT</h2>
+    <h2 class="expert">BTC / USDT · Binance Spot</h2>
+    <h1 id="price">&mdash;</h1>
+    <div class="expert" id="phase">Connecting to Binance Spot...</div>
+    <p id="chart-note">Waiting for a price history.</p><svg role="img" aria-label="Bitcoin price over the last five minutes or available history" viewBox="0 0 560 145" preserveAspectRatio="none"><defs><linearGradient id="fill" x2="0" y2="1"><stop id="tint" stop-color="#55e1bb" stop-opacity=".24"/><stop offset="1" stop-opacity="0"/></linearGradient></defs><path stroke="#26394a" d="M0 35H560M0 72H560M0 110H560"/><path id="area" fill="url(#fill)"/><path id="chart" fill="none" stroke-width="3"/></svg>
+    <div class="row" id="moves"></div>
+    <small class="simple help">Each change compares the current Binance price with that time ago. USDT is a token designed to track the US dollar. The one-hour change may be approximate while history loads.</small>
+  </section>
+  <section>
+    <div class="simple">
+      <h2>Buying vs. selling · 30 seconds</h2>
+      <div class="split"><strong class="up" id="buy-label">Buying —</strong><strong class="down" id="sell-label">Selling —</strong></div>
+      <div class="pressure" aria-hidden="true"><span id="buy-part"></span><span id="sell-part"></span></div>
+      <p id="flow-note"></p>
+      <div id="plain-activity"></div>
+      <small class="help">Activity compares the last 30 seconds with the previous 2–5 minutes. Higher activity means more trades or more Bitcoin changing hands.</small>
+    </div>
+    <div class="expert"><h2>Activity · last 30 seconds</h2>
+    <div id="metrics"></div>
+    <small id="summary"></small></div>
+  </section>
+  <section>
+    <div class="simple">
+      <h2>Other market signals</h2>
+      <p id="context-note">Waiting for market data.</p>
+      <div id="plain-feeds"></div>
+      <details><summary>What do these signals mean?</summary>
+        <div class="guide">
+          <div><strong>Coinbase</strong> A second exchange helps check if Bitcoin is moving in the same direction elsewhere.</div>
+          <div><strong>Futures</strong> These contracts track Bitcoin’s price. The difference between buying and selling initiated by traders shows which side was more aggressive.</div>
+          <div><strong>Liquidations</strong> Reports of forced closures. A zero means no reports arrived during the window.</div>
+          <div><strong>Open positions</strong> The change in outstanding futures contracts, also called open interest. Two readings from the same source are needed.</div>
+        </div>
+      </details>
+    </div>
+    <div class="expert"><h2>Connections &amp; context</h2><div id="feeds"></div></div>
+  </section>
+  <section>
+    <div class="simple"><h2>Latest alerts in this tab</h2><div id="simple-events">No alerts since this tab opened.</div><p id="data-note"></p></div>
+    <div class="expert"><h2>Recent events · SGT</h2><div id="events"></div></div>
+  </section>
   <section class="full" id="history-card">
     <div class="summary-head"><h2>Alert history <small>On this browser</small></h2>
-      <div class="controls"><button class="btn" id="export-csv-btn">Export CSV</button><button class="btn" id="copy-packet-btn">Copy AI Packet</button><span id="copy-msg" role="status"></span></div>
+      <div class="controls"><button class="btn" id="export-csv-btn">Download Alert History</button><button class="btn" id="copy-packet-btn">Copy for AI Analysis</button><span id="copy-msg" role="status"></span></div>
     </div>
     <div class="kpis">
       <div class="kpi"><small>Alarms · 24 hours</small><strong id="kpi-24h">0</strong><span id="kpi-24h-sub"></span></div>
@@ -164,28 +248,8 @@ summary{cursor:pointer;color:#abdaff;font-size:15px;font-weight:600;padding:11px
       <small>Up to 50 matching events shown. This browser retains the latest 200 events.</small>
     </details>
   </section>
-  <section>
-    <h2>BTC / USDT &nbsp; &middot; &nbsp; Binance Spot</h2>
-    <h1 id="price">&mdash;</h1>
-    <div id="phase">Connecting to Binance Spot...</div>
-    <svg viewBox="0 0 560 145" preserveAspectRatio="none"><defs><linearGradient id="fill" x2="0" y2="1"><stop id="tint" stop-color="#55e1bb" stop-opacity=".24"/><stop offset="1" stop-opacity="0"/></linearGradient></defs><path stroke="#26394a" d="M0 35H560M0 72H560M0 110H560"/><path id="area" fill="url(#fill)"/><path id="chart" fill="none" stroke-width="3"/></svg>
-    <div class="row" id="moves"></div>
-  </section>
-  <section>
-    <h2>Activity &middot; last 30 seconds</h2>
-    <div id="metrics"></div>
-    <small id="summary"></small>
-  </section>
-  <section>
-    <h2>Recent events &middot; SGT</h2>
-    <div id="events"></div>
-  </section>
-  <section>
-    <h2>Connections &amp; context</h2>
-    <div id="feeds"></div>
-  </section>
 </div>
-<footer>Independent BTC Smoke Alarm (Browser Edition) &nbsp; / &nbsp; Read-only public Binance &amp; Coinbase feeds &nbsp; / &nbsp; Chart shows up to five minutes.</footer>
+<footer>Browser monitoring can pause when this tab is in the background. For continuous monitoring, use the Windows app. <a class="btn" href="https://github.com/aikeluargalee-tech/btc-expansion-radar" target="_blank" rel="noopener">GitHub repository</a></footer>
 </main>
 <div id="toast-banner"><strong id="toast-title"></strong><div id="toast-body"></div></div>
 <script>
@@ -659,6 +723,8 @@ summary{cursor:pointer;color:#abdaff;font-size:15px;font-weight:600;padding:11px
     put('state-tag', g.state);
     el('state-tag').dataset.level = String(g.level);
     put('headline', g.title);
+    put('check-help', professional ? 'Either price window + aligned flow + activity' :
+      'A rise needs buying pressure. A fall needs selling pressure. Either price window can qualify.');
     put('why', g.note);
     const box = el('checks');
     box.replaceChildren();
@@ -685,7 +751,7 @@ summary{cursor:pointer;color:#abdaff;font-size:15px;font-weight:600;padding:11px
     const venues = {'CB+FUT':'Coinbase and futures','CB':'Coinbase only','FUT':'Futures only','Spot only':'Spot only','Off':'Disabled'};
     const source = g.level > 0 ? '  ·  Signal support: ' + (venues[d.venue_confirm] || d.venue_confirm) : '';
     put('venue-note', 'Coinbase ' + status(aux.coin) + '  ·  Futures ' + status(aux.perp) + source +
-      (d.health === 'OFFLINE' ? '  ·  Spot offline' : '  ·  Price targets adjust to market volatility.'));
+      (d.health === 'OFFLINE' ? '  ·  Price feed offline' : '  ·  Price targets rise when the market is more volatile.'));
     const scale = d.vol_scale ?? 1, shock = Math.min(scale, CFG.shock_scale_max);
     const pair = (x,y,k,window) => (x*k).toFixed(3) + '% in ' + window + ' or ' + (y*k).toFixed(3) + '% in 90s';
     put('cfg-line', 'Early ' + pair(CFG.early_30s,CFG.early_90s,scale,'30s') +
@@ -729,7 +795,8 @@ summary{cursor:pointer;color:#abdaff;font-size:15px;font-weight:600;padding:11px
       return Math.max(0, CFG.cooldown_minutes * 60 - Math.max(0, nowSec - entry[1]));
     };
     const timer = key => rem(key) ? fmtCd(rem(key)) : 'ready';
-    put('kpi-cd', 'Repeat alerts · Up ' + timer('1') + ' · Down ' + timer('-1'));
+    put('kpi-cd', !professional && !rem('1') && !rem('-1') ? 'No repeat alerts are muted.' :
+      'Repeat alerts · Up ' + timer('1') + ' · Down ' + timer('-1'));
 
     let rows = alertHistory;
     if (activeFilter === 'alarms') rows = rows.filter(r => r.level > 0);
@@ -742,11 +809,22 @@ summary{cursor:pointer;color:#abdaff;font-size:15px;font-weight:600;padding:11px
     if (!rows.length) {
       const empty = document.createElement('div');
       empty.className = 'empty';
-      empty.textContent = 'No saved events match this view.';
+      empty.textContent = alertHistory.length ? 'No saved events match this view.' : 'No events recorded in this browser yet. Test alarms are not saved.';
       wrap.append(empty);
       return;
     }
 
+    if (!professional) {
+      for (const r of rows) {
+        const item = document.createElement('div'), detail = document.createElement('small');
+        item.className = 'event-entry';
+        item.textContent = plainEvent(r);
+        detail.textContent = fmtSGT(r.ts,true) + ' MYT · ' + Number(r.price).toLocaleString('en-US') + ' USDT';
+        item.append(detail);
+        wrap.append(item);
+      }
+      return;
+    }
     const tbl = document.createElement('table');
     const thead = document.createElement('thead');
     const hr = document.createElement('tr');
@@ -805,6 +883,87 @@ summary{cursor:pointer;color:#abdaff;font-size:15px;font-weight:600;padding:11px
   }
 
   let lastNowSec = Math.floor(Date.now() / 1000);
+  // View state is separate from the detector. Every fresh page starts in Beginner Mode.
+  let professional = false;
+  function setMode(pro) {
+    professional = pro;
+    el('dashboard').classList.toggle('pro', pro);
+    el('simple-btn').setAttribute('aria-pressed', String(!pro));
+    el('pro-btn').setAttribute('aria-pressed', String(pro));
+    put('export-csv-btn', pro ? 'Export CSV' : 'Download Alert History');
+    put('copy-packet-btn', pro ? 'Copy AI Packet' : 'Copy for AI Analysis');
+    if (lastObs) renderUI(lastNowSec, lastObs, lastObs.health);
+    else renderSummary(lastNowSec);
+  }
+  el('simple-btn').addEventListener('click', () => setMode(false));
+  el('pro-btn').addEventListener('click', () => setMode(true));
+
+  function plainEvent(r) {
+    if (!r.level) return 'The previous ' + (r.side > 0 ? 'rise' : 'drop') + ' cooled down.';
+    const tier = ['','Early warning','Expansion','Shock'][r.level] || 'Alert';
+    const move = r.move_pct == null ? '' : ' ' + Math.abs(r.move_pct).toFixed(2) + '% in ' +
+      (Number(r.move_window) === 300 ? '5 minutes' : r.move_window + ' seconds');
+    return tier + ' · Bitcoin ' + (r.side > 0 ? 'rose' : 'fell') + move;
+  }
+
+  function activityText(ratio) {
+    if (ratio == null) return 'Waiting for enough trades';
+    const delta = Math.round((ratio - 1) * 100);
+    return !delta ? 'Near the recent average' : Math.abs(delta) + '% ' + (delta > 0 ? 'above' : 'below') + ' average';
+  }
+
+  function renderPlain(d, health, chart) {
+    const live = health !== 'OFFLINE';
+    const pct = d.pressure == null ? null : Math.round(d.pressure * 10) / 10;
+    put('buy-label', pct == null ? 'Buying —' : 'Buying ' + pct.toFixed(1) + '%');
+    put('sell-label', pct == null ? 'Selling —' : 'Selling ' + (100-pct).toFixed(1) + '%');
+    el('buy-part').style.width = (pct ?? 0) + '%';
+    el('sell-part').style.width = (pct == null ? 0 : 100-pct) + '%';
+    put('flow-note', pct == null ? 'Waiting for enough trades to compare buying and selling.' :
+      'Of the Bitcoin traded in the last 30 seconds, ' + pct.toFixed(1) + '% came from buyers accepting the asking price. Sellers initiated the rest.');
+    lines('plain-activity', [
+      ['Number of trades', activityText(d.speed)],
+      ['Bitcoin traded', activityText(d.volume)],
+      ['Price targets', d.vol_30s == null ? 'Waiting for volatility data' :
+        d.vol_scale > 1 ? 'Raised as prices move faster' : 'Standard sensitivity'],
+    ]);
+    const cb = parseFloat(aux.coin), fut = parseFloat(aux.perp);
+    const oi = parseFloat(aux.oi);
+    const trend = n => n > 0 ? 'Up ' : 'Down ';
+    const cbText = !Number.isFinite(cb) ? 'Waiting for data' : !cb ? 'Little change' : trend(cb) + Math.abs(cb).toFixed(2) + '%';
+    const futuresText = !Number.isFinite(fut) ? 'Waiting for data' : !fut ? 'Nearly balanced' :
+      (fut > 0 ? 'Buyers' : 'Sellers') + ' led by ' + Math.abs(fut).toFixed(1) + ' BTC';
+    const oiText = !Number.isFinite(oi) ? (aux.oi === 'Sampling' ? 'Collecting two readings' : 'Unavailable') :
+      !oi ? 'Little change' : trend(oi) + Math.abs(oi).toFixed(2) + '%';
+    const venueSource = aux.futures_src ? aux.futures_src + ' futures' : 'Futures';
+    lines('plain-feeds', [
+      ['Coinbase price · 30 sec', cbText],
+      [venueSource + ' · 30 sec', futuresText],
+      ['Liquidation reports · 30 sec', /^\d+$/.test(aux.liq) ? aux.liq : 'Waiting for data'],
+      ['Open futures positions · ~1 min', oiText],
+    ]);
+    const mixed = pct != null && Number.isFinite(fut) && (pct - 50) * fut < 0;
+    put('context-note', !live ? 'Bitcoin price monitoring is paused.' :
+      !Number.isFinite(cb) || !Number.isFinite(fut) ? 'Some market data is still unavailable. An alert may rely on fewer sources.' :
+      mixed ? 'Buying and selling pressure point in different directions on spot and futures markets.' :
+      'Both feeds are reporting. The radar checks agreement when a move qualifies.');
+    const seconds = Math.max(0,(d.seconds || 1)-1);
+    put('data-note', live ? 'Price history available · ' + Math.floor(seconds/60) + ' min ' + (seconds%60) + ' sec, including any loaded history.' : 'Waiting for fresh prices.');
+    const span = chart.length - 1;
+    put('chart-note', !live || span < 1 ? 'Waiting for a price history.' :
+      'Price over ' + (span >= 299 ? 'the last 5 minutes' : span + ' seconds') + ' · ' +
+      chart[0].toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' USDT at the start.');
+    const box = el('simple-events');
+    box.replaceChildren();
+    if (!events.length) box.textContent = 'No alerts since this tab opened.';
+    for (const [i, [stamp,text]] of events.slice(0,3).entries()) {
+      const row = document.createElement('div');
+      row.className = 'line';
+      row.textContent = stamp + ' · ' + (alertHistory[i] ? plainEvent(alertHistory[i]) : text.split('\n')[0]);
+      box.append(row);
+    }
+  }
+
   function renderUI(nowSec, d, health) {
     lastNowSec = nowSec;
     lastObs = Object.assign({}, d, { health });
@@ -814,10 +973,10 @@ summary{cursor:pointer;color:#abdaff;font-size:15px;font-weight:600;padding:11px
         ? `Collecting trades \u00b7 ${Math.max(0, 150 - (d.seconds || 0))} seconds until full monitoring`
         : '';
     const limited = aux.coin === 'Unavailable' || aux.perp === 'Unavailable';
-    const warning = warnMsg || (limited ? 'Limited confirmation. Alerts can use one venue or spot alone while feeds recover.' : '');
+    const warning = warnMsg || (limited ? 'Limited confirmation. The radar may use only the Binance price feed while other sources connect.' : '');
     el('warning').hidden = !warning;
     put('warning', warning);
-    put('time', fmtSGT(nowSec) + ' SGT');
+    put('time', fmtSGT(nowSec) + (professional ? ' SGT' : ' MYT'));
     put('health', health);
     el('health').className = health === 'LIVE' ? 'up' : 'warn';
     put('price', d.price ? d.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '\u2014');
@@ -825,6 +984,8 @@ summary{cursor:pointer;color:#abdaff;font-size:15px;font-weight:600;padding:11px
     el('phase').className = (d.phase || '').includes('DOWN') ? 'down' : (d.phase || '').includes('UP') ? 'up' : 'warn';
 
     const chart = detector.rows.slice(-300).map(x => x[1]);
+    el('chart-box').querySelector('svg').style.display = chart.length && d.price ? 'block' : 'none';
+    renderPlain(d, health, chart);
     if (chart.length) {
       const min = Math.min(...chart), max = Math.max(...chart);
       const color = chart[chart.length - 1] >= chart[0] ? '#55e1bb' : '#ff8c93';
@@ -843,7 +1004,9 @@ summary{cursor:pointer;color:#abdaff;font-size:15px;font-weight:600;padding:11px
       const r = document.createElement('div'), sm = document.createElement('small'), st = document.createElement('strong');
       sm.textContent = label;
       st.className = v == null ? '' : v < 0 ? 'down' : 'up';
-      st.textContent = v == null ? '\u2014' : `${v > 0 ? '+' : ''}${v.toFixed(2)}%`;
+      st.textContent = v == null ? (professional ? '—' : 'Waiting') :
+        professional ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' :
+        Math.abs(v) < .005 ? 'Flat' : (v > 0 ? 'Up ' : 'Down ') + Math.abs(v).toFixed(2) + '%';
       r.append(sm, st);
       el('moves').append(r);
     }
@@ -1209,7 +1372,7 @@ summary{cursor:pointer;color:#abdaff;font-size:15px;font-weight:600;padding:11px
       return entry ? Math.max(0, CFG.cooldown_minutes * 60 - Math.max(0, nowSec - entry[1])) : 0;
     };
     const linesOut = [
-      `=== BTC EXPANSION RADAR V2.2 · AI DATA PACKET ===`,
+      `=== BTC EXPANSION RADAR V2.3 · AI DATA PACKET ===`,
       `Timestamp: ${fmtSGT(nowSec, true)} SGT | Source: Browser Viewer (GitHub Pages)`,
       `Health: ${d.health || 'n/a'} | Phase: ${d.phase || 'n/a'} | Spot History: ${Math.min(3600, Math.max(0, (d.seconds || 1) - 1))}s`,
       ``,
@@ -1250,7 +1413,7 @@ summary{cursor:pointer;color:#abdaff;font-size:15px;font-weight:600;padding:11px
   el('test-alarm-btn').addEventListener('click', async () => {
     await armSound(true);
     const del = deliverBrowserAlert(1, '[TEST] BTC Expansion Radar', `Simulated EARLY WARNING UP | ${fmtSGT(Math.floor(Date.now() / 1000))} SGT\nNo live market event. Not saved to history.`);
-    put('test-msg', `Test fired (${del})`);
+    put('test-msg', professional ? 'Test fired (' + del + ')' : audioCtx?.state === 'running' ? 'Test played. Check that you heard it.' : 'Sound is off. Check browser audio permissions.');
     renderSummary(Math.floor(Date.now() / 1000));
     setTimeout(() => put('test-msg', ''), 6000);
   });
