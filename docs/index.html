@@ -61,44 +61,108 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
 #test-msg{font-size:13px;color:#55e1bb}
 @media(max-width:860px){.kpis{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:770px){.grid{grid-template-columns:1fr}main{padding:12px}section{padding:16px}.kpis{grid-template-columns:1fr}}
+.overview{display:grid;grid-template-columns:minmax(0,1fr) 275px;gap:22px;align-items:center}
+.overview h2,.checkhead h2{margin:0;font-size:12px;font-weight:650}
+#state-tag{display:inline-block;padding:5px 10px;border-radius:7px;margin-left:6px;letter-spacing:.8px;background:#20394d;color:#a4d8ff}
+#state-tag[data-level="1"]{color:#ffdb89;background:#44341f}
+#state-tag[data-level="2"]{color:#ffae72;background:#4a2e21}
+#state-tag[data-level="3"]{color:#ffb0b8;background:#50202c}
+#headline{font-size:clamp(23px,3vw,32px);font-weight:650;line-height:1.18;margin:10px 0}
+#why,#cfg-line,.guide{color:#c6d7e6;line-height:1.5;margin:0}
+aside,.measure{background:#0b1724;border:1px solid #263c50;border-radius:12px;padding:14px}
+aside .controls{margin:10px 0}
+aside small{font-size:13px}
+.checkhead{margin:20px 0 10px;display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#checks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.measure strong{display:block;font-size:21px;margin-top:6px;font-variant-numeric:tabular-nums}
+.measure small{font-size:13px;color:#bbcede}
+.track{background:#273b50;height:5px;border-radius:6px;overflow:hidden;margin:11px 0 7px}
+.track i{display:block;height:100%;background:#78b4e7}
+.met .track i{background:#55e1bb}
+.met .result{color:#7feac9}
+#venue-note{font-size:14px;color:#c6d7e6;margin:14px 0;line-height:1.5}
+details{border-top:1px solid #293e52;line-height:1.5}
+summary{cursor:pointer;color:#abdaff;font-size:15px;font-weight:600;padding:11px 0}
+.guide{display:grid;gap:7px;font-size:14px;padding-bottom:14px}
+.guide strong{color:white;margin-right:6px}
+#cfg-line{font-size:14px;margin-bottom:12px}
+.kpis{grid-template-columns:1fr 1fr 1.35fr}
+#history-card h2 small{display:inline-block;text-transform:none;letter-spacing:0;margin-left:5px}
+#copy-msg{font-size:13px;color:#96e4d0}
+.btn{min-height:35px}
+@media(max-width:820px){.overview{grid-template-columns:1fr;gap:14px}#checks{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis{grid-template-columns:1fr 1fr}.kpi:last-child{grid-column:1/-1}.measure{padding:10px}.measure strong{font-size:18px}header{flex-wrap:wrap;gap:10px}#alert-summary-card{padding:14px}.checkhead small{font-size:13px}}
+@media(max-width:390px){.measure small{font-size:12px}.measure strong{font-size:16px}.kpi{padding:9px}}
 </style>
 <main>
 <header>
-  <div><b>&#8383;</b> &nbsp; BTC Expansion Radar V2.1 <small>&middot; Browser Viewer</small></div>
+  <div><b>&#8383;</b> &nbsp; BTC Expansion Radar V2.2 <small>&middot; Browser Viewer</small></div>
   <div class="row">
-    <button class="btn arm-btn" id="arm-sound-btn">Arm Sound</button>
     <small id="time"></small>
     <span id="health" class="warn">CONNECTING</span>
   </div>
 </header>
 <div class="notice">
-  <span>Browser-only mode &middot; Live &amp; audible while this tab stays open. For 24/7 background Windows alarms, run the desktop daemon.</span>
+  <span>Keep this tab open and arm sound to hear alerts. Background tabs can pause. Use the Windows app for continuous monitoring.</span>
   <a class="btn" href="https://github.com/aikeluargalee-tech/btc-expansion-radar" target="_blank" rel="noopener">GitHub Repo</a>
 </div>
 <div id="warning" hidden></div>
 <div class="grid">
   <section class="full" id="alert-summary-card">
-    <div class="summary-head">
-      <div><h2>Alert Summary &middot; Browser History</h2><small id="cfg-line"></small></div>
-      <div class="controls">
-        <button class="btn active" data-filter="all">All</button>
-        <button class="btn" data-filter="alarms">Alarms Only</button>
-        <button class="btn" data-filter="24h">24h</button>
-        <button class="btn" data-filter="7d">7d</button>
-        <button class="btn" id="export-csv-btn">Export CSV</button>
-        <button class="btn" id="copy-packet-btn">Copy AI Packet</button>
-        <button class="btn test-btn" id="test-alarm-btn">Test Alarm</button>
-        <span id="test-msg"></span>
+    <div class="overview">
+      <div>
+        <h2>Market status <span id="state-tag">Connecting</span></h2>
+        <div id="headline">Waiting for Bitcoin trades</div>
+        <p id="why">The first reading will appear when the price feed connects.</p>
       </div>
+      <aside>
+        <strong id="kpi-status" class="warn">Sound off</strong>
+        <div class="controls">
+          <button class="btn arm-btn" id="arm-sound-btn">Arm Sound</button>
+          <button class="btn test-btn" id="test-alarm-btn">Test Alarm</button>
+        </div>
+        <small id="kpi-cd">Checking repeat alerts…</small>
+        <div id="test-msg" role="status"></div>
+      </aside>
+    </div>
+    <div class="checkhead"><h2>Early warning checks</h2><small>One price target + matching pressure + high activity</small></div>
+    <div id="checks"></div>
+    <div id="venue-note">Waiting for Coinbase and futures data…</div>
+    <details>
+      <summary>What do the alert levels mean?</summary>
+      <div class="guide">
+        <div><strong>Watching</strong> No new alert. The radar is checking each second.</div>
+        <div><strong>Early warning</strong> Price, trading activity and pressure point to a fast move.</div>
+        <div><strong>Expansion</strong> A larger move has enough buying or selling pressure. High activity is optional.</div>
+        <div><strong>Shock</strong> An extreme move can trigger immediately, even without strong buying or selling pressure.</div>
+        <div><strong>Fading</strong> The last move has cooled. This does not establish a reversal.</div>
+      </div>
+    </details>
+    <details>
+      <summary>Advanced settings &amp; live thresholds</summary>
+      <p id="cfg-line"></p>
+      <div class="readiness" id="readiness-bar"></div>
+      <small>Activity uses the larger increase in trade count or BTC volume versus the preceding baseline. Pressure is the share of BTC volume from buyers or sellers taking available orders. Early and Expansion need three consecutive directional checks. Shock uses a separate Coinbase check when available. A stronger alert can override the repeat timer.</small>
+    </details>
+  </section>
+  <section class="full" id="history-card">
+    <div class="summary-head"><h2>Alert history <small>On this browser</small></h2>
+      <div class="controls"><button class="btn" id="export-csv-btn">Export CSV</button><button class="btn" id="copy-packet-btn">Copy AI Packet</button><span id="copy-msg" role="status"></span></div>
     </div>
     <div class="kpis">
-      <div class="kpi"><small>Alerts (24h)</small><strong id="kpi-24h">0</strong><span id="kpi-24h-sub">Early 0 &middot; Exp 0 &middot; Shock 0</span></div>
-      <div class="kpi"><small>Alerts (7d)</small><strong id="kpi-7d">0</strong><span id="kpi-7d-sub">&#9650; 0 UP / &#9660; 0 DOWN</span></div>
-      <div class="kpi"><small>Last Alert</small><strong id="kpi-last" class="muted">None yet</strong><span id="kpi-last-sub">No alarms triggered</span></div>
-      <div class="kpi"><small>Browser Alarm</small><strong id="kpi-status" class="warn">Click Arm Sound</strong><span id="kpi-cd">UP: Armed &middot; DN: Armed</span></div>
+      <div class="kpi"><small>Alarms · 24 hours</small><strong id="kpi-24h">0</strong><span id="kpi-24h-sub"></span></div>
+      <div class="kpi"><small>Alarms · 7 days</small><strong id="kpi-7d">0</strong><span id="kpi-7d-sub"></span></div>
+      <div class="kpi"><small>Last alert</small><strong id="kpi-last">None yet</strong><span id="kpi-last-sub"></span></div>
     </div>
-    <div class="readiness" id="readiness-bar"></div>
-    <div class="table-wrap" id="history-wrap"></div>
+    <details><summary>View history</summary>
+      <div class="controls">
+        <button class="btn active" data-filter="all">All events</button>
+        <button class="btn" data-filter="alarms">Alarms only</button>
+        <button class="btn" data-filter="24h">24 hours</button>
+        <button class="btn" data-filter="7d">7 days</button>
+      </div>
+      <div class="table-wrap" id="history-wrap"></div>
+      <small>Up to 50 matching events shown. This browser retains the latest 200 events.</small>
+    </details>
   </section>
   <section>
     <h2>BTC / USDT &nbsp; &middot; &nbsp; Binance Spot</h2>
@@ -549,14 +613,96 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
     }
   }
 
+  function explain(d) {
+    const a = d.moves?.['30'], m = d.moves?.['90'];
+    const scale = d.vol_scale ?? 1, p = d.pressure;
+    const activity = d.speed == null && d.volume == null ? null : Math.max(d.speed || 0, d.volume || 0);
+    const pressure = p == null ? null : Math.max(p, 100 - p);
+    const buying = p >= 50;
+    const direction = buying ? 1 : -1;
+    const side = buying ? 'Buying' : 'Selling';
+    const active = activity >= CFG.activity_multiple;
+    const strong = pressure >= CFG.dominance_percent;
+    const t30 = CFG.early_30s * scale, t90 = CFG.early_90s * scale;
+    const priceOK = direction * a > 0 && (direction * a >= t30 || direction * m >= t90);
+    const phase = d.phase || '';
+    const level = LABELS.findIndex(label => phase.startsWith(label));
+    const result = (state, title, note) => ({state,title,note,level,a,m,t30,t90,pressure,side,activity});
+    if (d.health === 'OFFLINE') return result('Offline','Monitoring paused','Waiting for fresh Bitcoin trades. The current move cannot be assessed.');
+    if (level > 0) {
+      const dir = phase.endsWith('UP') ? 'up' : 'down';
+      const w = d.trigger_window;
+      return result(LABELS[level], 'Bitcoin is moving ' + dir,
+        'Price moved ' + d.moves[w].toFixed(3) + '% in ' + w + ' seconds. ' +
+        (d.event ? 'A new alert was recorded.' : 'The signal is active. Repeat alerts may be muted.'));
+    }
+    if (phase.startsWith('Filtered')) return result('Checking','The move lacks confirmation','The available exchange data did not pass the confirmation checks. No new alarm.');
+    if (phase === 'Checking movement') return result('Checking','A move is being checked','The radar needs three consecutive checks in the same direction before a regular alert.');
+    if (phase === 'Activity easing') return result('Fading','The previous move has cooled','A quieter market alone does not confirm a reversal.');
+    if (d.health !== 'LIVE') return result('Starting','Building a price history','Some checks need more trades. Missing readings are shown as waiting.');
+    if (phase === 'Monitoring previous move') return result('Monitoring','Following the previous alert','The radar is checking whether the move continues or fades.');
+    if (pressure == null || a == null || m == null) return result('Watching','Waiting for more data','There is not enough information to assess all early warning checks.');
+    const moved = Math.abs(a) >= t30 || Math.abs(m) >= t90;
+    if (strong && !priceOK) return result('Watching',side + ' pressure is strong',
+      (active ? 'Trading is busy. ' : '') + (moved ? 'Price and pressure are not aligned over the required time windows.' : 'Price is below both early warning targets.') +
+      (active ? '' : ' Activity is also below target.'));
+    if (!strong && moved) return result('Watching','Price has moved quickly','Buying or selling pressure is below ' + CFG.dominance_percent + '%.' + (active ? '' : ' Activity is also below target.'));
+    if (strong && !active) return result('Watching',side + ' pressure is strong','The price move qualifies, but trading activity is below the early warning target.');
+    if (priceOK && strong && active) return result('Watching','Early checks met','The radar is checking direction and confirmation.');
+    return result('Watching',active ? 'Trading is busy, but price movement is small' : 'No rapid move detected',
+      'Neither price target has been reached. The radar checks for moves in both directions every second.');
+  }
+
+  function renderGuide(d) {
+    if (!d) return;
+    const g = explain(d);
+    put('state-tag', g.state);
+    el('state-tag').dataset.level = String(g.level);
+    put('headline', g.title);
+    put('why', g.note);
+    const box = el('checks');
+    box.replaceChildren();
+    function meter(name, value, target, unit, digits) {
+      const card = document.createElement('div'), met = value != null && Math.abs(value) >= target;
+      card.className = 'measure' + (met ? ' met' : '');
+      const label = document.createElement('small'), reading = document.createElement('strong');
+      const track = document.createElement('div'), fill = document.createElement('i'), result = document.createElement('small');
+      label.textContent = name;
+      reading.textContent = value == null ? '—' : (unit === '%' && digits === 3 && value > 0 ? '+' : '') + value.toFixed(digits) + unit;
+      track.className = 'track';
+      fill.style.width = Math.min(100, Math.abs(value || 0) / target * 100) + '%';
+      track.append(fill);
+      result.className = 'result';
+      result.textContent = (value == null ? 'Waiting' : met ? 'Met' : 'Below') + ' · ' + Number(target.toFixed(digits)) + unit + ' target';
+      card.append(label, reading, track, result);
+      box.append(card);
+    }
+    meter('Price · 30 seconds',g.a,g.t30,'%',3);
+    meter('Price · 90 seconds',g.m,g.t90,'%',3);
+    meter(g.pressure == null ? 'Trade pressure' : g.side + ' pressure',g.pressure,CFG.dominance_percent,'%',1);
+    meter('Trading activity',g.activity,CFG.activity_multiple,'×',2);
+    const status = v => !v || v === 'Unavailable' || v === 'Connecting' ? 'waiting' : 'live';
+    const venues = {'CB+FUT':'Coinbase and futures','CB':'Coinbase only','FUT':'Futures only','Spot only':'Spot only','Off':'Disabled'};
+    const source = g.level > 0 ? '  ·  Signal support: ' + (venues[d.venue_confirm] || d.venue_confirm) : '';
+    put('venue-note', 'Coinbase ' + status(aux.coin) + '  ·  Futures ' + status(aux.perp) + source +
+      (d.health === 'OFFLINE' ? '  ·  Spot offline' : '  ·  Price targets adjust to market volatility.'));
+    const scale = d.vol_scale ?? 1, shock = Math.min(scale, CFG.shock_scale_max);
+    const pair = (x,y,k,window) => (x*k).toFixed(3) + '% in ' + window + ' or ' + (y*k).toFixed(3) + '% in 90s';
+    put('cfg-line', 'Early ' + pair(CFG.early_30s,CFG.early_90s,scale,'30s') +
+      ' · Expansion ' + pair(CFG.expansion_5m,CFG.expansion_90s,scale,'5m') +
+      ' · Shock ' + pair(CFG.shock_30s,CFG.shock_90s,shock,'30s') +
+      ' · Volatility baseline ' + CFG.vol_baseline_30s + '% (floor ' + CFG.vol_scale_min + '×, cap ' + CFG.vol_scale_max + '×, shock cap ' + CFG.shock_scale_max + '×)' +
+      ' · Venue mode ' + CFG.venue_confirm_mode.toUpperCase() + ' · Repeat timer ' + CFG.cooldown_minutes + ' min');
+  }
+
   function renderSummary(nowSec) {
     renderReadiness(lastObs);
-    put('cfg-line', `Early ${CFG.early_30s}%/30s \u00b7 Exp ${CFG.expansion_90s}%/90s \u00b7 Shock ${CFG.shock_30s}%/30s \u00b7 Vol \u00d7(${CFG.vol_baseline_30s}% floor 1.0x) \u00b7 Venue ${CFG.venue_confirm_mode.toUpperCase()} \u00b7 Cooldown ${CFG.cooldown_minutes}m`);
+    renderGuide(lastObs);
     const s24 = nowSec - 86400, s7 = nowSec - 7 * 86400;
     const alarms24 = alertHistory.filter(r => r.level > 0 && r.ts >= s24);
     const alarms7 = alertHistory.filter(r => r.level > 0 && r.ts >= s7);
     put('kpi-24h', String(alarms24.length));
-    put('kpi-24h-sub', `Early ${alarms24.filter(r => r.level === 1).length} \u00b7 Exp ${alarms24.filter(r => r.level === 2).length} \u00b7 Shock ${alarms24.filter(r => r.level === 3).length}`);
+    put('kpi-24h-sub', `Early ${alarms24.filter(r => r.level === 1).length} \u00b7 Expansion ${alarms24.filter(r => r.level === 2).length} \u00b7 Shock ${alarms24.filter(r => r.level === 3).length}`);
     put('kpi-7d', String(alarms7.length));
     put('kpi-7d-sub', `\u25b2 ${alarms7.filter(r => r.side > 0).length} UP \u00b7 \u25bc ${alarms7.filter(r => r.side < 0).length} DOWN`);
 
@@ -571,26 +717,32 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
       put('kpi-last-sub', 'No alarms triggered');
     }
 
-    put('kpi-status', audioArmed ? 'Sound Armed' : 'Click Arm Sound');
+    audioArmed = audioCtx?.state === 'running';
+    put('arm-sound-btn', audioArmed ? 'Sound Armed' : 'Arm Sound');
+    el('arm-sound-btn').classList.toggle('armed', audioArmed);
+    aux.browser = audioArmed ? 'Sound Armed' : 'Click Arm Sound';
+    put('kpi-status', audioArmed ? 'Sound on' : 'Sound off');
     el('kpi-status').className = audioArmed ? 'up' : 'warn';
     const rem = key => {
       const entry = detector.state.sent[key];
       if (!entry) return 0;
       return Math.max(0, CFG.cooldown_minutes * 60 - Math.max(0, nowSec - entry[1]));
     };
-    put('kpi-cd', `UP: ${fmtCd(rem('1'))} \u00b7 DN: ${fmtCd(rem('-1'))}`);
+    const timer = key => rem(key) ? fmtCd(rem(key)) : 'ready';
+    put('kpi-cd', 'Repeat alerts · Up ' + timer('1') + ' · Down ' + timer('-1'));
 
-    let rows = alertHistory.slice(0, 50);
+    let rows = alertHistory;
     if (activeFilter === 'alarms') rows = rows.filter(r => r.level > 0);
     else if (activeFilter === '24h') rows = rows.filter(r => r.level > 0 && r.ts >= s24);
     else if (activeFilter === '7d') rows = rows.filter(r => r.level > 0 && r.ts >= s7);
 
+    rows = rows.slice(0, 50);
     const wrap = el('history-wrap');
     wrap.replaceChildren();
     if (!rows.length) {
       const empty = document.createElement('div');
       empty.className = 'empty';
-      empty.textContent = 'No alerts saved in this browser yet. Click Arm Sound and Test Alarm to verify.';
+      empty.textContent = 'No saved events match this view.';
       wrap.append(empty);
       return;
     }
@@ -1057,7 +1209,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
       return entry ? Math.max(0, CFG.cooldown_minutes * 60 - Math.max(0, nowSec - entry[1])) : 0;
     };
     const linesOut = [
-      `=== BTC EXPANSION RADAR V2.1 · AI DATA PACKET ===`,
+      `=== BTC EXPANSION RADAR V2.2 · AI DATA PACKET ===`,
       `Timestamp: ${fmtSGT(nowSec, true)} SGT | Source: Browser Viewer (GitHub Pages)`,
       `Health: ${d.health || 'n/a'} | Phase: ${d.phase || 'n/a'} | Spot History: ${Math.min(3600, Math.max(0, (d.seconds || 1) - 1))}s`,
       ``,
@@ -1091,8 +1243,8 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
 
   el('copy-packet-btn').addEventListener('click', async () => {
     const ok = await copyText(buildAiPacket());
-    put('test-msg', ok ? 'Copied AI packet!' : 'Copy failed');
-    setTimeout(() => { if (el('test-msg').textContent.startsWith('Cop')) put('test-msg', ''); }, 3000);
+    put('copy-msg', ok ? 'Copied AI packet!' : 'Copy failed');
+    setTimeout(() => { if (el('copy-msg').textContent.startsWith('Cop')) put('copy-msg', ''); }, 3000);
   });
 
   el('test-alarm-btn').addEventListener('click', async () => {
