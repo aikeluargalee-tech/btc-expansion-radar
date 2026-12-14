@@ -13,7 +13,7 @@ from engine import Radar
 import notifier
 import radar as app
 
-MYT = timezone(timedelta(hours=8))
+SGT = timezone(timedelta(hours=8))
 
 
 class Check(unittest.TestCase):
@@ -101,11 +101,11 @@ class Check(unittest.TestCase):
             "windows_sound": True,
             "early_sound": True,
             "quiet_hours_enabled": True,
-            "quiet_start_myt": 23,
-            "quiet_end_myt": 7,
+            "quiet_start_sgt": 23,
+            "quiet_end_sgt": 7,
         }
-        ts_2am = datetime(2026, 12, 14, 2, 0, tzinfo=MYT).timestamp()
-        ts_2pm = datetime(2026, 12, 14, 14, 0, tzinfo=MYT).timestamp()
+        ts_2am = datetime(2026, 12, 14, 2, 0, tzinfo=SGT).timestamp()
+        ts_2pm = datetime(2026, 12, 14, 14, 0, tzinfo=SGT).timestamp()
         self.assertFalse(notifier.should_play_sound(1, qh_cfg, ts_2am))
         self.assertTrue(notifier.should_play_sound(2, qh_cfg, ts_2am))
         self.assertTrue(notifier.should_play_sound(3, qh_cfg, ts_2am))
@@ -182,7 +182,7 @@ class Check(unittest.TestCase):
                 self.assertEqual(summary["cooldowns"]["down_remaining_s"], 0)
 
                 csv_text = app.alerts_to_csv(app.query_alerts(conn, limit=10))
-                self.assertIn("time_myt,level,label,direction,price_usdt", csv_text)
+                self.assertIn("time_sgt,level,label,direction,price_usdt", csv_text)
                 self.assertIn("EXPANSION,DOWN,47500.0", csv_text)
             finally:
                 conn.close()
@@ -227,7 +227,7 @@ class Check(unittest.TestCase):
 
                         c.request("GET", "/alerts.csv", headers={"Host": app.addr})
                         r4 = c.getresponse()
-                        self.assertIn("time_myt,level,label", r4.read().decode("utf-8"))
+                        self.assertIn("time_sgt,level,label", r4.read().decode("utf-8"))
 
                         c.request(
                             "POST",

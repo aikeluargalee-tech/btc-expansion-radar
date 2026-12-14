@@ -41,7 +41,7 @@ def evaluate(rows):
     if not prices: raise ValueError('No trade data')
     with open('Replay-results.csv','w',newline='') as f:
         w=csv.writer(f)
-        w.writerow(['MYT','price','alert','direction','directional change at 5m %','directional change at 30m %'])
+        w.writerow(['SGT','price','alert','direction','directional change at 5m %','directional change at 30m %'])
         for t,p,label,s in signals:
             date=datetime.fromtimestamp(t,timezone(timedelta(hours=8)))
             w.writerow([date.isoformat(),p,label,'UP' if s>0 else 'DOWN',

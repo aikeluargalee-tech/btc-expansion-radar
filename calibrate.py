@@ -10,7 +10,7 @@ from pathlib import Path
 from engine import LABELS, Radar
 from replay import trades
 
-MYT = timezone(timedelta(hours=8))
+SGT = timezone(timedelta(hours=8))
 DEFAULT_DATES = ["2026-12-09", "2026-12-10", "2026-12-13"]
 
 PRESETS = {
@@ -101,7 +101,7 @@ def replay_preset(rows: list[tuple], cfg: dict) -> dict:
     if signals:
         t0, p0, l0, s0 = signals[0]
         first = {
-            "myt": datetime.fromtimestamp(t0, MYT).strftime("%H:%M:%S"),
+            "sgt": datetime.fromtimestamp(t0, SGT).strftime("%H:%M:%S"),
             "price": p0,
             "label": LABELS[l0],
             "dir": "UP" if s0 > 0 else "DOWN",
@@ -147,7 +147,7 @@ def main():
             c = res["counts"]
             f = res["first"]
             first_str = (
-                f"{f['myt']} MYT {f['label']} {f['dir']} @ {f['price']:,.2f}"
+                f"{f['sgt']} SGT {f['label']} {f['dir']} @ {f['price']:,.2f}"
                 if f
                 else "none"
             )

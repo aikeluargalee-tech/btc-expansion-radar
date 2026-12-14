@@ -84,7 +84,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
     <small id="summary"></small>
   </section>
   <section>
-    <h2>Recent events &middot; MYT</h2>
+    <h2>Recent events &middot; SGT</h2>
     <div id="events"></div>
   </section>
   <section>
@@ -383,7 +383,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
   const events = [];
   const aux = { coin: 'Connecting', perp: 'Connecting', liq: 'Connecting', oi: 'Sampling', browser: 'Click Arm Sound' };
 
-  function fmtMYT(sec, withDate = false) {
+  function fmtSGT(sec, withDate = false) {
     const dt = new Date((sec + 8 * 3600) * 1000);
     const pad = x => String(x).padStart(2, '0');
     const hms = `${pad(dt.getUTCHours())}:${pad(dt.getUTCMinutes())}:${pad(dt.getUTCSeconds())}`;
@@ -558,7 +558,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
     const tbl = document.createElement('table');
     const thead = document.createElement('thead');
     const hr = document.createElement('tr');
-    for (const h of ['Time (MYT)', 'Level', 'Dir', 'Price', 'Move', 'Flow / Vol', 'Venue / Vol', 'Delivery']) {
+    for (const h of ['Time (SGT)', 'Level', 'Dir', 'Price', 'Move', 'Flow / Vol', 'Venue / Vol', 'Delivery']) {
       const th = document.createElement('th');
       th.textContent = h;
       hr.append(th);
@@ -569,7 +569,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
     const tbody = document.createElement('tbody');
     for (const r of rows) {
       const tr = document.createElement('tr');
-      const tdTime = document.createElement('td'); tdTime.textContent = r.time_myt;
+      const tdTime = document.createElement('td'); tdTime.textContent = r.time_sgt || (r.ts ? fmtSGT(r.ts, true) : '\u2014');
       const tdLvl = document.createElement('td');
       const badge = document.createElement('span');
       badge.className = 'badge lvl-' + r.level;
@@ -620,7 +620,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
         : '';
     el('warning').hidden = !warnMsg;
     put('warning', warnMsg);
-    put('time', fmtMYT(nowSec) + ' MYT');
+    put('time', fmtSGT(nowSec) + ' SGT');
     put('health', health);
     el('health').className = health === 'LIVE' ? 'up' : 'warn';
     put('price', d.price ? d.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '\u2014');
@@ -829,14 +829,14 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
       if (d.event) {
         const [lvl, side] = d.event;
         const msg = formatMsg(d);
-        events.unshift([fmtMYT(t), msg]);
+        events.unshift([fmtSGT(t), msg]);
         if (events.length > 6) events.pop();
         const valid = ['30', '90', '300'].filter(w => d.moves[w] !== null);
         const mw = lvl > 0 && valid.length ? valid.reduce((a, b) => (side * d.moves[b] > side * d.moves[a] ? b : a), valid[0]) : null;
         const del = lvl > 0 ? deliverBrowserAlert(lvl, `BTC ${LABELS[lvl]} ${side > 0 ? 'UP' : 'DOWN'}`, msg) : 'SILENT';
         alertHistory.unshift({
           ts: t,
-          time_myt: fmtMYT(t, true),
+          time_sgt: fmtSGT(t, true),
           level: lvl,
           label: LABELS[lvl],
           side,
@@ -871,16 +871,16 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
 
   el('test-alarm-btn').addEventListener('click', async () => {
     await armSound(true);
-    const del = deliverBrowserAlert(1, '[TEST] BTC Expansion Radar', `Simulated EARLY WARNING UP | ${fmtMYT(Math.floor(Date.now() / 1000))} MYT\nNo live market event. Not saved to history.`);
+    const del = deliverBrowserAlert(1, '[TEST] BTC Expansion Radar', `Simulated EARLY WARNING UP | ${fmtSGT(Math.floor(Date.now() / 1000))} SGT\nNo live market event. Not saved to history.`);
     put('test-msg', `Test fired (${del})`);
     renderSummary(Math.floor(Date.now() / 1000));
     setTimeout(() => put('test-msg', ''), 6000);
   });
 
   el('export-csv-btn').addEventListener('click', () => {
-    const hdr = ['time_myt,level,label,direction,price_usdt,move_window_s,move_pct,pressure_pct,volume_mult,vol_scale,venue_confirm,coinbase_30s,delivery'];
+    const hdr = ['time_sgt,level,label,direction,price_usdt,move_window_s,move_pct,pressure_pct,volume_mult,vol_scale,venue_confirm,coinbase_30s,delivery'];
     const linesOut = alertHistory.map(r => [
-      r.time_myt, r.level, r.label, r.dir, r.price, r.move_window || '', r.move_pct ?? '',
+      r.time_sgt || (r.ts ? fmtSGT(r.ts, true) : ''), r.level, r.label, r.dir, r.price, r.move_window || '', r.move_pct ?? '',
       r.pressure != null ? r.pressure.toFixed(1) : '', r.volume_mult != null ? r.volume_mult.toFixed(2) : '',
       r.vol_scale != null ? Number(r.vol_scale).toFixed(2) : '1.00', r.venue_confirm || '',
       r.coinbase_30s || '', r.delivery || ''

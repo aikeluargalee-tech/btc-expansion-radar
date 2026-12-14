@@ -12,7 +12,7 @@ try:
 except ImportError:  # pragma: no cover - non-Windows test environment
     winsound = None
 
-MYT = timezone(timedelta(hours=8))
+SGT = timezone(timedelta(hours=8))
 SAMPLE_RATE = 44100
 DEFAULT_SOUND_DIR = (
     Path(os.environ.get("LOCALAPPDATA", ".")) / "BTCExpansionRadarV1" / "sounds"
@@ -145,12 +145,12 @@ def ensure_sounds(sound_dir: Path | None = None) -> dict[int, Path]:
 
 
 def _in_quiet_hours(cfg: dict, now_ts: float | None = None) -> bool:
-    """Return True if current MYT hour falls inside configured quiet hours."""
+    """Return True if current SGT hour falls inside configured quiet hours."""
     if not cfg.get("quiet_hours_enabled", False):
         return False
-    start = int(cfg.get("quiet_start_myt", 23)) % 24
-    end = int(cfg.get("quiet_end_myt", 7)) % 24
-    ts = datetime.now(MYT) if now_ts is None else datetime.fromtimestamp(now_ts, MYT)
+    start = int(cfg.get("quiet_start_sgt", 23)) % 24
+    end = int(cfg.get("quiet_end_sgt", 7)) % 24
+    ts = datetime.now(SGT) if now_ts is None else datetime.fromtimestamp(now_ts, SGT)
     hour = ts.hour
     if start == end:
         return False

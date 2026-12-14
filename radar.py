@@ -48,8 +48,8 @@ DEFAULT_CFG = {
     "windows_sound": True,
     "early_sound": True,
     "quiet_hours_enabled": False,
-    "quiet_start_myt": 23,
-    "quiet_end_myt": 7,
+    "quiet_start_sgt": 23,
+    "quiet_end_sgt": 7,
     "open_dashboard": False,
 }
 
@@ -71,7 +71,7 @@ tg_queue = A.Queue(maxsize=24)
 win_queue = A.Queue(maxsize=24)
 stop = A.Event()
 clock = time.time
-MYT = timezone(timedelta(hours=8))
+SGT = timezone(timedelta(hours=8))
 
 detector = Radar(cfg)
 db = None
@@ -79,11 +79,11 @@ bot = None
 
 
 def stamp(t):
-    return datetime.fromtimestamp(t, MYT).strftime("%H:%M:%S")
+    return datetime.fromtimestamp(t, SGT).strftime("%H:%M:%S")
 
 
 def stamp_full(t):
-    return datetime.fromtimestamp(t, MYT).strftime("%Y-%m-%d %H:%M:%S")
+    return datetime.fromtimestamp(t, SGT).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def init_db(db_path: Path) -> sqlite3.Connection:
@@ -238,7 +238,7 @@ def query_alerts(conn: sqlite3.Connection | None, limit: int = 100) -> list[dict
             {
                 "id": r[0],
                 "ts": r[1],
-                "time_myt": stamp_full(r[1]),
+                "time_sgt": stamp_full(r[1]),
                 "level": r[2],
                 "label": r[3],
                 "side": r[4],
@@ -351,7 +351,7 @@ def alerts_to_csv(rows: list[dict]) -> str:
     writer.writerow(
         [
             "id",
-            "time_myt",
+            "time_sgt",
             "level",
             "label",
             "direction",
@@ -375,7 +375,7 @@ def alerts_to_csv(rows: list[dict]) -> str:
         writer.writerow(
             [
                 r["id"],
-                r["time_myt"],
+                r["time_sgt"],
                 r["level"],
                 r["label"],
                 r["dir"],
@@ -414,7 +414,7 @@ async def run_test_alert(config: dict) -> dict:
     """Fire a simulated [TEST] alert through the real Windows sound + toast pipeline."""
     title = "[TEST] BTC Expansion Radar"
     body = (
-        f"Simulated EARLY WARNING UP | {stamp(clock())} MYT\n"
+        f"Simulated EARLY WARNING UP | {stamp(clock())} SGT\n"
         "No live market event. Not saved to alert history."
     )
     res = await A.to_thread(
@@ -533,7 +533,7 @@ def note(t, msg, silent=True, level=None, title=None, alert_id=None):
             except A.QueueEmpty:
                 pass
         win_queue.put_nowait(
-            (level, title or "BTC Expansion Radar", f"{msg}\n{stamp(t)} MYT", alert_id)
+            (level, title or "BTC Expansion Radar", f"{msg}\n{stamp(t)} SGT", alert_id)
         )
     if bot:
         if tg_queue.full():
@@ -541,7 +541,7 @@ def note(t, msg, silent=True, level=None, title=None, alert_id=None):
                 tg_queue.get_nowait()
             except A.QueueEmpty:
                 pass
-        tg_queue.put_nowait((clock(), f"{msg}\n{stamp(t)} MYT", silent, alert_id))
+        tg_queue.put_nowait((clock(), f"{msg}\n{stamp(t)} SGT", silent, alert_id))
 
 
 async def win_worker():
@@ -815,7 +815,7 @@ async def preview():
                     {
                         "id": len(demo_alerts) + 1,
                         "ts": t,
-                        "time_myt": stamp_full(t),
+                        "time_sgt": stamp_full(t),
                         "level": lvl,
                         "label": LABELS[lvl],
                         "side": side,
@@ -1088,7 +1088,7 @@ if __name__ == "__main__":
         res = notifier.deliver_windows(
             1,
             "[TEST] BTC Expansion Radar",
-            f"Simulated EARLY WARNING UP | {stamp(clock())} MYT\nNo live market event. Not saved to history.",
+            f"Simulated EARLY WARNING UP | {stamp(clock())} SGT\nNo live market event. Not saved to history.",
             cfg,
             force_sound=True,
         )

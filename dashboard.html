@@ -57,7 +57,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
 <svg viewBox="0 0 560 145" preserveAspectRatio="none"><defs><linearGradient id="fill" x2="0" y2="1"><stop id="tint" stop-color="#55e1bb" stop-opacity=".24"/><stop offset="1" stop-opacity="0"/></linearGradient></defs><path stroke="#26394a" d="M0 35H560M0 72H560M0 110H560"/><path id="area" fill="url(#fill)"/><path id="chart" fill="none" stroke-width="3"/></svg>
 <div class="row" id="moves"></div></section>
 <section><h2>Activity &middot; last 30 seconds</h2><div id="metrics"></div><small id="summary"></small></section>
-<section><h2>Recent events &middot; MYT</h2><div id="events"></div></section>
+<section><h2>Recent events &middot; SGT</h2><div id="events"></div></section>
 <section><h2>Connections &amp; context</h2><div id="feeds"></div></section>
 <section class="full" id="alert-summary-card">
   <div class="summary-head">
@@ -164,7 +164,7 @@ function renderSummary(d) {
   let tbl = document.createElement('table');
   let thead = document.createElement('thead');
   let hr = document.createElement('tr');
-  for (let h of ['Time (MYT)', 'Level', 'Dir', 'Price', 'Move', 'Flow / Vol', 'Venue / Vol', 'Delivery']) {
+  for (let h of ['Time (SGT)', 'Level', 'Dir', 'Price', 'Move', 'Flow / Vol', 'Venue / Vol', 'Delivery']) {
     let th = document.createElement('th');
     th.textContent = h;
     hr.append(th);
@@ -176,7 +176,7 @@ function renderSummary(d) {
   for (let r of rows) {
     let tr = document.createElement('tr');
     let tdTime = document.createElement('td');
-    tdTime.textContent = r.time_myt || '\u2014';
+    tdTime.textContent = r.time_sgt || '\u2014';
 
     let tdLvl = document.createElement('td');
     let badge = document.createElement('span');
@@ -229,7 +229,7 @@ function render(d) {
         : '';
   el('warning').hidden = !w;
   put('warning', w);
-  put('time', (d.time || '\u2014') + ' MYT');
+  put('time', (d.time || '\u2014') + ' SGT');
   put('health', d.health);
   el('health').className = d.health === 'LIVE' ? 'up' : 'warn';
   put('price', d.price ? d.price.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}) : '\u2014');

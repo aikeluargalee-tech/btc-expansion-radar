@@ -31,10 +31,10 @@ windows_toast = true
 windows_sound = true
 early_sound = true
 
-# Optional quiet hours in MYT (UTC+8): suppresses Level 1 Early sound while keeping Expansion/Shock audible
+# Optional quiet hours in SGT (UTC+8): suppresses Level 1 Early sound while keeping Expansion/Shock audible
 quiet_hours_enabled = false
-quiet_start_myt = 23
-quiet_end_myt = 7
+quiet_start_sgt = 23
+quiet_end_sgt = 7
 
 # Do not pop open a browser tab automatically on silent background startup
 open_dashboard = false
