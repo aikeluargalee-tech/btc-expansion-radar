@@ -15,33 +15,36 @@ An independent, lightweight **BTC/USDT smoke alarm** for Windows. It monitors re
 
 ---
 
-## Alert Tiers & Calibrated Thresholds
+## Alert Tiers & V2 Adaptive Rules
 
-Configured in [`SETTINGS.toml`](SETTINGS.toml) (evaluated once per second on Binance Spot `BTCUSDT` `aggTrade`):
+Configured in [`SETTINGS.toml`](SETTINGS.toml) (evaluated once per second on Binance Spot `BTCUSDT` `aggTrade`, scaled by rolling 30s volatility and confirmed against Coinbase + Futures):
 
-| Tier | Trigger Condition | Extra Filters | Windows Delivery |
+| Tier | Base Threshold | Extra Filters | Windows Delivery |
 | :--- | :--- | :--- | :--- |
-| **1 · Early Warning** | `≥ 0.28%` in 30s **or** `≥ 0.45%` in 90s | Same-direction 30s move + `≥ 68%` aggressive taker flow + `≥ 2.5×` trade speed or volume (3s streak) | Crisp 2-tone chime (`early.wav`) + Toast *(muted during optional quiet hours)* |
-| **2 · Expansion** | `≥ 0.68%` in 90s **or** `≥ 1.10%` in 5m | Same-direction 30s move + `≥ 68%` aggressive taker flow (3s streak) | Urgent 3-burst alarm (`expansion.wav`) + Toast *(always audible)* |
-| **3 · Shock** | `≥ 0.85%` in 30s **or** `≥ 1.35%` in 90s | Price move alone (immediate, 31s warmup) | Rapid klaxon (`shock.wav`) + Alarm Toast *(always audible)* |
-| **0 · Fading** | `|30s move| < 0.14%` after an active signal | 120 consecutive quiet seconds | Silent (recorded in history & dashboard only) |
+| **1 · Early Warning** | `≥ 0.28%` in 30s **or** `≥ 0.45%` in 90s | Same-direction 30s move + `≥ 68%` taker flow + `≥ 2.5×` speed/volume + **CB + FUT confirmation** (3s streak) | Crisp 2-tone chime (`early.wav`) + Toast *(muted during optional quiet hours)* |
+| **2 · Expansion** | `≥ 0.68%` in 90s **or** `≥ 1.10%` in 5m | Same-direction 30s move + `≥ 68%` taker flow + **CB + FUT confirmation** (3s streak) | Urgent 3-burst alarm (`expansion.wav`) + Toast *(always audible)* |
+| **3 · Shock** | `≥ 0.85%` in 30s **or** `≥ 1.35%` in 90s | Immediate price move + Coinbase flash-glitch guard *(blocks only if CB is live and flat/opposing)* | Rapid klaxon (`shock.wav`) + Alarm Toast *(always audible)* |
+| **0 · Fading** | `|30s move| < 0.14% × vol_scale` | 120 consecutive quiet seconds | Silent (recorded in history & dashboard only) |
 
-Same-direction repeats are suppressed for **15 minutes** and while an event continues unless a higher tier is reached.
+* **Asymmetric rolling volatility scaling:** Uses non-overlapping 30s RMS moves over the trailing hour (`vol_baseline_30s = 0.075%`, floor `1.0×`, ceiling `1.65×` / `1.40×` for Shock). Quiet weekends never loosen below the `1.0×` calibrated floor; volatile weeks automatically widen thresholds to filter noise.
+* **Fail-open cross-venue gate (`venue_confirm_mode = "both"`):** Requires Coinbase 30s agreement (`≥ max(0.04%, 0.35 × |spot_move|)`) and Binance USD-M Futures taker dominance (`≥ 55%`) when feeds are online. If an auxiliary feed goes offline, it fails open (`Spot only`) rather than blinding the alarm.
+* **Cooldown:** Same-direction repeats are suppressed for **15 minutes** and while an event continues unless a higher tier is reached.
 
 ---
 
-## Historical Replay Calibration (Binance `aggTrades`)
+## 21-Day Multi-Venue Validation (`2026-11-22` .. `2026-12-12`)
 
-Replayed across three contrasting days using [`calibrate.py`](calibrate.py):
-- **2026-12-09** (Major UP expansion: `+6.56%`, `8.94%` range)
-- **2026-12-10** (Major DOWN expansion: `-6.95%`, `7.41%` range)
-- **2026-12-13** (Quiet/choppy day: `-0.06%`, `2.68%` range)
+Validated across 21 consecutive days of real Binance Spot 1s klines, Binance USD-M Futures 1m klines, and Coinbase `BTC-USD` 1m candles (`validate_21d.py`), spanning `-13.96%` crash days (`21.98%` range) to `~2.2%` quiet days:
 
-| Preset | 2026-12-09 (UP) | 2026-12-10 (DOWN) | 2026-12-13 (Quiet) | Selection Notes |
-| :--- | :--- | :--- | :--- | :--- |
-| **V1 Baseline** (`0.18%` / `2.0×` / `65%`) | 42 alerts (38.1% hit ≥0.5%) | 43 alerts (39.5% hit ≥0.5%) | **11 alerts** (0.0% hit ≥0.5%) | Too noisy on quiet days |
-| **Balanced Smoke Alarm (Active)** (`0.28%` / `2.5×` / `68%`) | **15 alerts (60.0% hit ≥0.5%)** | **15 alerts** (caught `09:45 MYT` selloff) | **3 alerts** (meets ≤3 quiet-day target) | Best noise reduction while preserving early catch |
-| **Strict** (`0.35%` / `3.0×` / `70%`) | 7 alerts (57.1% hit ≥0.5%) | 6 alerts (missed morning selloff) | 2 alerts | Too late on Dec 10 breakdown |
+| Preset | 21d Total (/day) | Quiet Days (4d) | Expansion Days (10d) | 21d Hit ≥0.5% / ≥1.0% | Out-of-Sample (Last 7d) Hit ≥0.5% | Major Days Captured |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Balanced Static** | 356 (`16.95/d`) | 13 (`3.25/d`) | 281 (`28.10/d`) | 55.1% / 29.5% | 45.9% | 14/14 (100%) |
+| **V2-A Static + Venue (`both`)** | 264 (`12.57/d`) | 6 (`1.50/d`) | 215 (`21.50/d`) | **61.0% / 35.6%** | **50.0%** | 14/14 (100%) |
+| **V2-B AsymVol (`0.075`, `1.0–1.65×`) + Venue (`both`) [Active]** | **148 (`7.05/d`)** | **5 (`1.25/d`)** | **108 (`10.80/d`, 69.4% hit ≥0.5%)** | **60.1% / 32.4%** | **50.0%** | **14/14 (100%)** |
+| **V2-C AsymVol (`0.085`, `1.0–1.65×`) + Venue (`both`)** | 162 (`7.71/d`) | 5 (`1.25/d`) | 121 (`12.10/d`) | 59.9% / 31.5% | 48.4% | 14/14 (100%) |
+| **V2-D AsymVol (`0.075`, `1.0–1.65×`) + Venue (`any`)** | 206 (`9.81/d`) | 11 (`2.75/d`) | 151 (`15.10/d`) | 50.0% / 25.7% | 36.9% | 14/14 (100%) |
+
+**V2-B** cut quiet-day noise by **62%** (`3.25/d → 1.25/d`), cut crash/expansion overload by **62%** (`28.1/d → 10.8/d`), lifted expansion-day 30m follow-through (`≥0.5%`) to **69.4%**, improved out-of-sample hit rate (`45.9% → 50.0%`), and preserved **14/14 (100%)** major-move day capture.
 
 ---
 

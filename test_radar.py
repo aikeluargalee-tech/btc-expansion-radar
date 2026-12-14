@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 import http.client
 import json
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -32,12 +33,21 @@ class Check(unittest.TestCase):
         return out
 
     def test_up(self):
-        out = self.run_case()
-        self.assertEqual([e for _, e in out], [[1, 1], [2, 1], [3, -1], [0, -1]])
+        static_cfg = {**app.cfg, "vol_scaling_enabled": False}
+        out_static = self.run_case(1, custom_cfg=static_cfg)
+        self.assertEqual([e for _, e in out_static], [[1, 1], [2, 1], [3, -1], [0, -1]])
+        out_v2 = self.run_case(1)
+        self.assertEqual([e for _, e in out_v2], [[1, 1], [2, 1], [1, -1], [3, -1], [0, -1]])
 
     def test_down(self):
+        static_cfg = {**app.cfg, "vol_scaling_enabled": False}
         self.assertEqual(
-            [e for _, e in self.run_case(-1)], [[1, -1], [2, -1], [3, 1], [0, 1]]
+            [e for _, e in self.run_case(-1, custom_cfg=static_cfg)],
+            [[1, -1], [2, -1], [3, 1], [0, 1]],
+        )
+        self.assertEqual(
+            [e for _, e in self.run_case(-1)],
+            [[1, -1], [2, -1], [1, 1], [3, 1], [0, 1]],
         )
 
     def test_quiet(self):
@@ -260,6 +270,140 @@ class Check(unittest.TestCase):
                     conn.close()
 
         asyncio.run(exercise())
+
+    def test_v2_asymmetric_volatility_scaling(self):
+        # Quiet regime stays at 1.0x floor
+        r_quiet = Radar(app.cfg)
+        for i in range(400):
+            p = 50000.0 + (2.0 if (i // 30) % 2 else -2.0)
+            d = r_quiet.step((i, p, 1.0, 0.5, 10))
+        self.assertIsNotNone(d["vol_30s"])
+        self.assertEqual(d["vol_scale"], 1.0)
+
+        # High-volatility regime scales thresholds up toward vol_scale_max and filters small 0.30% chop
+        r_vol = Radar(app.cfg)
+        for i in range(360):
+            p = 50000.0 + (65.0 if (i // 30) % 2 else -65.0)
+            d = r_vol.step((i, p, 1.0, 0.5, 10))
+        self.assertGreater(d["vol_scale"], 1.4)
+        self.assertLessEqual(d["vol_scale"], app.cfg["vol_scale_max"])
+        events_chop = []
+        for j in range(360, 365):
+            # +0.32% in 30s would trigger at 1.0x (0.28%), but must be filtered when vol_scale > 1.4x
+            p = r_vol.rows[-30][1] * 1.0032
+            dj = r_vol.step(
+                (j, p, 5.0, 4.5, 100),
+                ctx={"coinbase_30s": 0.30, "perp_net_30s": 25.0, "perp_vol_30s": 30.0},
+            )
+            if dj["event"]:
+                events_chop.append(dj["event"])
+        self.assertEqual(events_chop, [])
+
+    def test_v2_cross_venue_gate_and_fail_open(self):
+        # 1. Blocked when Coinbase & Futures stay flat/oppose in 'both' mode
+        r_block = Radar(app.cfg)
+        for i in range(-330, 60):
+            p, v, b, n = app.simulate(i)
+            d = r_block.step(
+                (1800000000 + i, p, v, b, n),
+                ctx={"coinbase_30s": 0.0, "perp_net_30s": -5.0, "perp_vol_30s": 30.0},
+            )
+            self.assertIsNone(d["event"])
+
+        # 2. Fires when Coinbase & Futures both confirm
+        r_ok = Radar(app.cfg)
+        ev_ok = []
+        for i in range(-330, 60):
+            p, v, b, n = app.simulate(i)
+            d = r_ok.step(
+                (1800000000 + i, p, v, b, n),
+                ctx={"coinbase_30s": 0.30, "perp_net_30s": 20.0, "perp_vol_30s": 30.0},
+            )
+            if d["event"]:
+                ev_ok.append((d["event"], d["venue_confirm"]))
+        self.assertTrue(any(e == [1, 1] and tag == "CB+FUT" for e, tag in ev_ok))
+
+        # 3. Fails open when both auxiliary feeds are offline (ctx=None or values None)
+        r_open = Radar(app.cfg)
+        ev_open = []
+        for i in range(-330, 60):
+            p, v, b, n = app.simulate(i)
+            d = r_open.step(
+                (1800000000 + i, p, v, b, n),
+                ctx={"coinbase_30s": None, "perp_net_30s": None, "perp_vol_30s": None},
+            )
+            if d["event"]:
+                ev_open.append((d["event"], d["venue_confirm"]))
+        self.assertTrue(any(e == [1, 1] and tag == "Spot only" for e, tag in ev_open))
+
+    def test_v2_shock_flash_glitch_guard(self):
+        # Single-exchange Binance shock (+1.2% in 10s) blocked when Coinbase is live and flat
+        r_glitch = Radar(app.cfg)
+        for i in range(160):
+            r_glitch.step((i, 50000.0, 1.0, 0.5, 10))
+        d_blk = r_glitch.step(
+            (160, 50600.0, 10.0, 9.0, 200),
+            ctx={"coinbase_30s": 0.01, "perp_net_30s": 10.0, "perp_vol_30s": 20.0},
+        )
+        self.assertIsNone(d_blk["event"])
+        self.assertEqual(d_blk["venue_confirm"], "CB divergence")
+
+        # Fires immediately when Coinbase also moves, or when Coinbase is offline (None)
+        d_live = r_glitch.step(
+            (161, 50650.0, 10.0, 9.0, 200),
+            ctx={"coinbase_30s": 0.80, "perp_net_30s": 15.0, "perp_vol_30s": 20.0},
+        )
+        self.assertEqual(d_live["event"], [3, 1])
+
+        r_off = Radar(app.cfg)
+        for i in range(160):
+            r_off.step((i, 50000.0, 1.0, 0.5, 10))
+        d_off = r_off.step((160, 50600.0, 10.0, 9.0, 200), ctx=None)
+        self.assertEqual(d_off["event"], [3, 1])
+
+    def test_v2_sqlite_schema_migration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "legacy_v1.db"
+            legacy = sqlite3.connect(db_path)
+            legacy.executescript(
+                """
+                CREATE TABLE alerts(
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts INTEGER NOT NULL,
+                    level INTEGER NOT NULL,
+                    label TEXT NOT NULL,
+                    side INTEGER NOT NULL,
+                    price REAL NOT NULL,
+                    move_window TEXT,
+                    move_pct REAL,
+                    pressure REAL,
+                    volume_mult REAL,
+                    speed_mult REAL,
+                    coinbase_30s TEXT,
+                    perp_30s TEXT,
+                    liq_30s TEXT,
+                    message TEXT NOT NULL,
+                    win_status TEXT DEFAULT 'Pending',
+                    tg_status TEXT DEFAULT 'OFF'
+                );
+                INSERT INTO alerts(ts, level, label, side, price, message)
+                VALUES(1800000000, 1, 'EARLY WARNING', 1, 48000.0, 'Legacy alert');
+                """
+            )
+            legacy.commit()
+            legacy.close()
+
+            migrated = app.init_db(db_path)
+            try:
+                cols = {r[1] for r in migrated.execute("PRAGMA table_info(alerts)").fetchall()}
+                self.assertIn("venue_confirm", cols)
+                self.assertIn("vol_scale", cols)
+                rows = app.query_alerts(migrated, limit=10)
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0]["message"], "Legacy alert")
+                self.assertEqual(rows[0]["vol_scale"], 1.0)
+            finally:
+                migrated.close()
 
 
 if __name__ == "__main__":

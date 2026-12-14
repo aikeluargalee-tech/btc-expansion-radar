@@ -13,3 +13,4 @@ Replay-results.csv
 .env
 sounds/
 calibration_cache/
+validation_cache/

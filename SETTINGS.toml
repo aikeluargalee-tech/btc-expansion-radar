@@ -1,5 +1,5 @@
-# BTC Expansion Radar — Smoke Alarm Configuration
-# Calibrated against Binance BTCUSDT aggTrades (2026-12-09, 2026-12-10, 2026-12-13)
+# BTC Expansion Radar V2 — Calibrated Smoke Alarm Configuration
+# Validated across 21 days of Binance Spot 1s + Futures 1m + Coinbase 1m (2026-11-22 .. 2026-12-12)
 # Price move thresholds are in percentage points (0.28 means 0.28%).
 
 early_30s = 0.28
@@ -12,6 +12,19 @@ shock_90s = 1.35
 activity_multiple = 2.5
 dominance_percent = 68
 cooldown_minutes = 15
+
+# V2 Asymmetric rolling 30s volatility scaling (never loosens below 1.0x floor)
+vol_scaling_enabled = true
+vol_baseline_30s = 0.075
+vol_scale_min = 1.0
+vol_scale_max = 1.65
+shock_scale_max = 1.40
+
+# V2 Cross-venue confirmation (fail-open if auxiliary feeds are offline)
+venue_confirm_mode = "both"
+cb_min_move = 0.04
+cb_min_ratio = 0.35
+fut_min_dominance = 55.0
 
 # Alert delivery (Windows desktop + optional Telegram)
 windows_toast = true

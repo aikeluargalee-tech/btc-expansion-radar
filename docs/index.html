@@ -128,6 +128,15 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
     activity_multiple: 2.5,
     dominance_percent: 68,
     cooldown_minutes: 15,
+    vol_scaling_enabled: true,
+    vol_baseline_30s: 0.075,
+    vol_scale_min: 1.0,
+    vol_scale_max: 1.65,
+    shock_scale_max: 1.40,
+    venue_confirm_mode: 'both',
+    cb_min_move: 0.04,
+    cb_min_ratio: 0.35,
+    fut_min_dominance: 55.0,
   };
   const LABELS = ['FADING', 'EARLY WARNING', 'EXPANSION', 'SHOCK'];
   const ALERTS_KEY = 'btc_radar_web_alerts_v1';
@@ -161,6 +170,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
     }
     reset() {
       this.rows = [];
+      this._volBars = [];
       this.streak = 0;
       this.quiet = 0;
     }
@@ -168,11 +178,71 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
       const [t] = row;
       if (this.rows.length && t !== this.rows[this.rows.length - 1][0] + 1) {
         this.rows = [];
+        this._volBars = [];
       }
       this.rows.push(row);
       if (this.rows.length > 3601) this.rows.shift();
+      if (this.rows.length >= 61 && (this.rows.length - 61) % 30 === 0) {
+        const r = this.rows;
+        this._volBars.push(100.0 * (r[r.length - 31][1] / r[r.length - 61][1] - 1.0));
+        if (this._volBars.length > 119) this._volBars.shift();
+      }
     }
-    step(row) {
+    _volatility() {
+      if (this._volBars.length < 10) return [null, 1.0];
+      let sq = 0;
+      for (const x of this._volBars) sq += x * x;
+      const vol30s = Math.sqrt(sq / this._volBars.length);
+      if (!this.c.vol_scaling_enabled) return [Number(vol30s.toFixed(5)), 1.0];
+      const raw = this.c.vol_baseline_30s > 0 ? vol30s / this.c.vol_baseline_30s : 1.0;
+      const scale = Math.max(this.c.vol_scale_min, Math.min(this.c.vol_scale_max, raw));
+      return [Number(vol30s.toFixed(5)), Number(scale.toFixed(4))];
+    }
+    _venueCheck(level, side, move30s, ctx) {
+      const mode = String(this.c.venue_confirm_mode || 'off').toLowerCase();
+      if (mode === 'off' || !ctx) return [true, mode === 'off' ? 'Off' : 'Spot only'];
+      const cb30 = ctx.coinbase_30s;
+      const perpNet = ctx.perp_net_30s;
+      const perpVol = ctx.perp_vol_30s;
+
+      let cbAgrees = false, cbOpposes = false;
+      if (cb30 !== null && cb30 !== undefined) {
+        cbAgrees = (side * cb30) >= Math.max(this.c.cb_min_move, this.c.cb_min_ratio * Math.abs(move30s));
+        cbOpposes = (side * cb30) <= -0.05;
+      }
+
+      let futAgrees = false, futOpposes = false;
+      if (perpNet !== null && perpNet !== undefined) {
+        if (perpVol !== null && perpVol !== undefined && perpVol > 0) {
+          const dom = 50.0 + 50.0 * ((side * perpNet) / perpVol);
+          futAgrees = (side * perpNet > 0) && (dom >= this.c.fut_min_dominance);
+          futOpposes = dom <= 42.0;
+        } else {
+          futAgrees = (side * perpNet) > 0;
+          futOpposes = (side * perpNet) < 0;
+        }
+      }
+
+      if (level === 3) {
+        if (cb30 !== null && cb30 !== undefined && (Math.abs(cb30) < 0.08 || cbOpposes)) {
+          return [false, 'CB divergence'];
+        }
+        if (cb30 != null && perpNet != null) return [true, cbAgrees && futAgrees ? 'CB+FUT' : 'CB'];
+        if (cb30 != null) return [true, 'CB'];
+        if (perpNet != null) return [true, futAgrees ? 'FUT' : 'Spot only'];
+        return [true, 'Spot only'];
+      }
+
+      if (cb30 == null && perpNet == null) return [true, 'Spot only'];
+      if (cb30 != null && perpNet == null) return cbAgrees ? [true, 'CB'] : [false, 'CB unconfirmed'];
+      if (perpNet != null && cb30 == null) return futAgrees ? [true, 'FUT'] : [false, 'FUT unconfirmed'];
+
+      const tag = (cbAgrees && futAgrees) ? 'CB+FUT' : (cbAgrees ? 'CB' : (futAgrees ? 'FUT' : 'Unconfirmed'));
+      if (mode === 'both') return (cbAgrees && futAgrees) ? [true, 'CB+FUT'] : [false, tag];
+      const ok = (cbAgrees || futAgrees) && !(cbOpposes || futOpposes);
+      return ok ? [true, tag] : [false, (cbOpposes || futOpposes) ? 'Divergence' : tag];
+    }
+    step(row, ctx = null) {
       const [t, p, v, b, n] = row;
       if (!(Number.isFinite(p) && p > 0 && Number.isFinite(v) && v >= b && b >= 0 && n >= 0)) {
         throw new Error('Invalid observation');
@@ -182,12 +252,18 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
       }
       this.rows.push(row);
       if (this.rows.length > 3601) this.rows.shift();
+      if (this.rows.length >= 61 && (this.rows.length - 61) % 30 === 0) {
+        const rr = this.rows;
+        this._volBars.push(100.0 * (rr[rr.length - 31][1] / rr[rr.length - 61][1] - 1.0));
+        if (this._volBars.length > 119) this._volBars.shift();
+      }
       const r = this.rows;
       const c = this.c;
       const moves = {};
       for (const w of [30, 60, 90, 300, 900, 3600]) {
         moves[String(w)] = r.length > w ? Number((100 * (p / r[r.length - 1 - w][1] - 1)).toFixed(5)) : null;
       }
+      const [vol30s, volScale] = this._volatility();
       const d = {
         price: p,
         moves,
@@ -197,14 +273,25 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
         pressure: null,
         speed: null,
         volume: null,
+        vol_30s: vol30s,
+        vol_scale: volScale,
+        venue_confirm: c.venue_confirm_mode === 'off' ? 'Off' : 'Watching',
       };
       if (r.length < 31) return d;
+
+      const shockScale = c.vol_scaling_enabled ? Math.min(volScale, c.shock_scale_max) : 1.0;
+      const e30 = c.early_30s * volScale;
+      const e90 = c.early_90s * volScale;
+      const x90 = c.expansion_90s * volScale;
+      const x5m = c.expansion_5m * volScale;
+      const s30 = c.shock_30s * shockScale;
+      const s90 = c.shock_90s * shockScale;
 
       const a = moves['30'] || 0;
       const m = moves['90'] || 0;
       const h = moves['300'] || 0;
-      const shock = Math.abs(a) >= c.shock_30s || Math.abs(m) >= c.shock_90s;
-      let side = (Math.abs(a) >= c.shock_30s || (!shock && Math.abs(a) >= c.early_30s) ? a : (m || h)) > 0 ? 1 : -1;
+      const shock = Math.abs(a) >= s30 || Math.abs(m) >= s90;
+      let side = (Math.abs(a) >= s30 || (!shock && Math.abs(a) >= e30) ? a : (m || h)) > 0 ? 1 : -1;
       let level = shock ? 3 : 0;
 
       if (r.length >= 150) {
@@ -232,9 +319,9 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
           for (const s of [1, -1]) {
             const flow = buy !== null && (s === 1 ? buy : 100 - buy) >= c.dominance_percent;
             if (s * a <= 0 || !flow) continue;
-            if (s * m >= c.expansion_90s || s * h >= c.expansion_5m) {
+            if (s * m >= x90 || s * h >= x5m) {
               side = s; level = 2;
-            } else if (active && (s * a >= c.early_30s || s * m >= c.early_90s)) {
+            } else if (active && (s * a >= e30 || s * m >= e90)) {
               side = s; level = 1;
             }
           }
@@ -248,6 +335,13 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
       }
       if (level) {
         this.quiet = 0;
+        const [venueOk, venueTag] = this._venueCheck(level, side, a, ctx);
+        d.venue_confirm = venueTag;
+        if (!venueOk) {
+          this.streak = 0;
+          d.phase = `Filtered (${venueTag})`;
+          return d;
+        }
         this.streak = this.streak * side > 0 ? this.streak + side : side;
         d.phase = 'Checking movement';
         if (level === 3 || Math.abs(this.streak) >= 3) {
@@ -268,7 +362,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
         this.quiet += 1;
         if (st.side && r.length >= 150) {
           d.phase = 'Monitoring previous move';
-          if (this.quiet >= 120 && Math.abs(a) < c.early_30s / 2) {
+          if (this.quiet >= 120 && Math.abs(a) < e30 / 2) {
             d.event = [0, st.side];
             st.side = 0;
             st.level = 0;
@@ -385,7 +479,9 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
       info += `\n${Math.round(Math.max(b, 100 - b))}% aggressive ${b >= 50 ? 'buying' : 'selling'} (30s)`;
     }
     if (d.volume !== null) info += ` | Volume ${d.volume.toFixed(1)}x`;
-    return `${info}\nCoinbase 30s ${aux.coin}`;
+    const venue = d.venue_confirm || 'Spot';
+    const vscale = d.vol_scale || 1.0;
+    return `${info}\nCoinbase 30s ${aux.coin} | Venue ${venue} | Vol ${vscale.toFixed(2)}x`;
   }
 
   function lines(id, rows) {
@@ -415,7 +511,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
   }
 
   function renderSummary(nowSec) {
-    put('cfg-line', `Early ${CFG.early_30s}%/30s \u00b7 Exp ${CFG.expansion_90s}%/90s \u00b7 Shock ${CFG.shock_30s}%/30s \u00b7 Flow \u2265${CFG.dominance_percent}% & ${CFG.activity_multiple}x \u00b7 Cooldown ${CFG.cooldown_minutes}m`);
+    put('cfg-line', `Early ${CFG.early_30s}%/30s \u00b7 Exp ${CFG.expansion_90s}%/90s \u00b7 Shock ${CFG.shock_30s}%/30s \u00b7 Vol \u00d7(${CFG.vol_baseline_30s}% floor 1.0x) \u00b7 Venue ${CFG.venue_confirm_mode.toUpperCase()} \u00b7 Cooldown ${CFG.cooldown_minutes}m`);
     const s24 = nowSec - 86400, s7 = nowSec - 7 * 86400;
     const alarms24 = alertHistory.filter(r => r.level > 0 && r.ts >= s24);
     const alarms7 = alertHistory.filter(r => r.level > 0 && r.ts >= s7);
@@ -462,7 +558,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
     const tbl = document.createElement('table');
     const thead = document.createElement('thead');
     const hr = document.createElement('tr');
-    for (const h of ['Time (MYT)', 'Level', 'Dir', 'Price', 'Move', 'Flow / Vol', 'Coinbase', 'Delivery']) {
+    for (const h of ['Time (MYT)', 'Level', 'Dir', 'Price', 'Move', 'Flow / Vol', 'Venue / Vol', 'Delivery']) {
       const th = document.createElement('th');
       th.textContent = h;
       hr.append(th);
@@ -492,7 +588,11 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
       if (r.pressure != null) fp.push(`${Math.round(Math.max(r.pressure, 100 - r.pressure))}%`);
       if (r.volume_mult != null) fp.push(`${Number(r.volume_mult).toFixed(1)}x`);
       tdFlow.textContent = fp.length ? fp.join(' / ') : '\u2014';
-      const tdCb = document.createElement('td'); tdCb.textContent = r.coinbase_30s || '\u2014';
+      const tdCb = document.createElement('td');
+      const vParts = [r.coinbase_30s || '\u2014'];
+      if (r.venue_confirm) vParts.push(r.venue_confirm);
+      if (r.vol_scale != null && Number(r.vol_scale) !== 1) vParts.push(`${Number(r.vol_scale).toFixed(2)}x`);
+      tdCb.textContent = vParts.join(' \u00b7 ');
       const tdDel = document.createElement('td'); tdDel.className = 'muted'; tdDel.textContent = r.delivery || 'Browser';
       tr.append(tdTime, tdLvl, tdDir, tdPrice, tdMove, tdFlow, tdCb, tdDel);
       tbody.append(tr);
@@ -559,9 +659,11 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
       ['Coinbase change', aux.coin],
       ['Futures net flow', aux.perp],
       ['Liquidation reports', aux.liq],
+      ['Volatility regime', d.vol_scale != null ? `${Number(d.vol_scale).toFixed(2)}\u00d7${d.vol_30s != null ? ` (\u03c330s ${Number(d.vol_30s).toFixed(3)}%)` : ''}` : '\u2014'],
     ]);
     put('summary', d.pressure == null ? 'Waiting for a baseline.' : d.pressure >= 65 ? 'Buyers dominate recent spot volume.' : d.pressure <= 35 ? 'Sellers dominate recent spot volume.' : 'No strong imbalance in spot volume.');
     lines('feeds', [
+      ['Venue gate', d.venue_confirm || 'Watching'],
       ['Browser Alarm', aux.browser],
       ['Open interest \u00b7 1 min', aux.oi],
       ['Spot history', `${Math.min(3600, Math.max(0, (d.seconds || 1) - 1))} sec`],
@@ -586,18 +688,26 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
     while (perp.length && perp[0][0] < now - 30) perp.shift();
     while (liq.length && liq[0] < now - 30) liq.shift();
     while (cb.length > 1 && cb[1][0] <= now - 30) cb.shift();
-    aux.coin = cb.length && now - cb[cb.length - 1][0] < 10 && 29 <= now - cb[0][0] && now - cb[0][0] < 40
-      ? `${((100 * (cb[cb.length - 1][1] / cb[0][1] - 1)) >= 0 ? '+' : '')}${(100 * (cb[cb.length - 1][1] / cb[0][1] - 1)).toFixed(2)}%`
-      : 'Unavailable';
-    const ok = perp.length && now - perp[perp.length - 1][0] < 10;
-    if (ok) {
-      const net = perp.reduce((acc, x) => acc + x[1], 0);
-      aux.perp = `${net >= 0 ? '+' : ''}${net.toFixed(1)} BTC`;
+
+    let cbPct = null;
+    if (cb.length && now - cb[cb.length - 1][0] < 10 && 29 <= now - cb[0][0] && now - cb[0][0] < 40 && cb[0][1] > 0) {
+      cbPct = 100 * (cb[cb.length - 1][1] / cb[0][1] - 1);
+      aux.coin = `${cbPct >= 0 ? '+' : ''}${cbPct.toFixed(2)}%`;
+    } else {
+      aux.coin = 'Unavailable';
+    }
+
+    let perpNet = null, perpVol = null;
+    if (perp.length && now - perp[perp.length - 1][0] < 10) {
+      perpVol = perp.reduce((acc, x) => acc + x[1], 0);
+      perpNet = perp.reduce((acc, x) => acc + x[2], 0);
+      aux.perp = `${perpNet >= 0 ? '+' : ''}${perpNet.toFixed(1)} BTC`;
       aux.liq = String(liq.length);
     } else {
       aux.perp = 'Unavailable';
       aux.liq = 'Unavailable';
     }
+    return { coinbase_30s: cbPct, perp_net_30s: perpNet, perp_vol_30s: perpVol };
   }
 
   function connectStream(kind, url) {
@@ -630,8 +740,10 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
           cb.push([now, Number(x.price)]);
         } else if (kind === 'futures' && x.data) {
           const y = x.data;
-          if (y.e === 'aggTrade') perp.push([now, Number(y.q) * (y.m ? -1 : 1)]);
-          else if (y.e === 'forceOrder') liq.push(now);
+          if (y.e === 'aggTrade') {
+            const qty = Number(y.q);
+            perp.push([now, qty, qty * (y.m ? -1 : 1)]);
+          } else if (y.e === 'forceOrder') liq.push(now);
         }
       };
       ws.onclose = () => {
@@ -699,7 +811,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
         }
       }
       lastSec = t;
-      updateContext(now);
+      const ctx = updateContext(now);
       if (!fresh) {
         renderUI(t, { phase: 'Waiting for fresh spot data', moves: {}, seconds: detector.rows.length }, 'OFFLINE');
         return;
@@ -713,7 +825,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
       }
       const row = [t, spot.p, spot.q || 0, spot.b || 0, spot.n || 0];
       spot.q = 0; spot.b = 0; spot.n = 0;
-      const d = detector.step(row);
+      const d = detector.step(row, ctx);
       if (d.event) {
         const [lvl, side] = d.event;
         const msg = formatMsg(d);
@@ -735,6 +847,8 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
           pressure: d.pressure,
           volume_mult: d.volume,
           coinbase_30s: aux.coin,
+          venue_confirm: d.venue_confirm || '',
+          vol_scale: d.vol_scale || 1.0,
           delivery: del,
         });
         if (alertHistory.length > 200) alertHistory.length = 200;
@@ -764,10 +878,11 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
   });
 
   el('export-csv-btn').addEventListener('click', () => {
-    const hdr = ['time_myt,level,label,direction,price_usdt,move_window_s,move_pct,pressure_pct,volume_mult,coinbase_30s,delivery'];
+    const hdr = ['time_myt,level,label,direction,price_usdt,move_window_s,move_pct,pressure_pct,volume_mult,vol_scale,venue_confirm,coinbase_30s,delivery'];
     const linesOut = alertHistory.map(r => [
       r.time_myt, r.level, r.label, r.dir, r.price, r.move_window || '', r.move_pct ?? '',
       r.pressure != null ? r.pressure.toFixed(1) : '', r.volume_mult != null ? r.volume_mult.toFixed(2) : '',
+      r.vol_scale != null ? Number(r.vol_scale).toFixed(2) : '1.00', r.venue_confirm || '',
       r.coinbase_30s || '', r.delivery || ''
     ].join(','));
     const blob = new Blob([hdr.concat(linesOut).join('\n')], { type: 'text/csv;charset=utf-8' });

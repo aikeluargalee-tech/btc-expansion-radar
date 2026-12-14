@@ -35,6 +35,15 @@ DEFAULT_CFG = {
     "activity_multiple": 2.5,
     "dominance_percent": 68,
     "cooldown_minutes": 15,
+    "vol_scaling_enabled": True,
+    "vol_baseline_30s": 0.075,
+    "vol_scale_min": 1.0,
+    "vol_scale_max": 1.65,
+    "shock_scale_max": 1.40,
+    "venue_confirm_mode": "both",
+    "cb_min_move": 0.04,
+    "cb_min_ratio": 0.35,
+    "fut_min_dominance": 55.0,
     "windows_toast": True,
     "windows_sound": True,
     "early_sound": True,
@@ -78,7 +87,7 @@ def stamp_full(t):
 
 
 def init_db(db_path: Path) -> sqlite3.Connection:
-    """Open SQLite database with WAL, busy_timeout, samples, state, and persistent alerts."""
+    """Open SQLite database with WAL, busy_timeout, samples, state, and V2 alerts migration."""
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path)
     conn.executescript(
@@ -108,11 +117,19 @@ def init_db(db_path: Path) -> sqlite3.Connection:
             liq_30s TEXT,
             message TEXT NOT NULL,
             win_status TEXT DEFAULT 'Pending',
-            tg_status TEXT DEFAULT 'OFF'
+            tg_status TEXT DEFAULT 'OFF',
+            venue_confirm TEXT DEFAULT '',
+            vol_scale REAL DEFAULT 1.0
         );
         CREATE INDEX IF NOT EXISTS idx_alerts_ts ON alerts(ts DESC);
         """
     )
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(alerts)").fetchall()}
+    if "venue_confirm" not in cols:
+        conn.execute("ALTER TABLE alerts ADD COLUMN venue_confirm TEXT DEFAULT ''")
+    if "vol_scale" not in cols:
+        conn.execute("ALTER TABLE alerts ADD COLUMN vol_scale REAL DEFAULT 1.0")
+    conn.commit()
     return conn
 
 
@@ -141,8 +158,8 @@ def insert_alert(
             INSERT INTO alerts(
                 ts, level, label, side, price, move_window, move_pct,
                 pressure, volume_mult, speed_mult, coinbase_30s, perp_30s,
-                liq_30s, message, win_status, tg_status
-            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                liq_30s, message, win_status, tg_status, venue_confirm, vol_scale
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 int(ts),
@@ -161,6 +178,8 @@ def insert_alert(
                 msg,
                 win_status,
                 tg_status,
+                d.get("venue_confirm") or "",
+                float(d.get("vol_scale") or 1.0),
             ),
         )
         conn.commit()
@@ -202,7 +221,7 @@ def query_alerts(conn: sqlite3.Connection | None, limit: int = 100) -> list[dict
             """
             SELECT id, ts, level, label, side, price, move_window, move_pct,
                    pressure, volume_mult, speed_mult, coinbase_30s, perp_30s,
-                   liq_30s, message, win_status, tg_status
+                   liq_30s, message, win_status, tg_status, venue_confirm, vol_scale
             FROM alerts
             ORDER BY ts DESC, id DESC
             LIMIT ?
@@ -236,6 +255,8 @@ def query_alerts(conn: sqlite3.Connection | None, limit: int = 100) -> list[dict
                 "message": r[14],
                 "win_status": r[15],
                 "tg_status": r[16],
+                "venue_confirm": r[17] or "",
+                "vol_scale": r[18] if r[18] is not None else 1.0,
             }
         )
     return out
@@ -283,6 +304,11 @@ def build_alert_summary(
             "activity_multiple": config["activity_multiple"],
             "dominance_percent": config["dominance_percent"],
             "cooldown_minutes": config["cooldown_minutes"],
+            "vol_scaling_enabled": bool(config.get("vol_scaling_enabled", False)),
+            "vol_baseline_30s": config.get("vol_baseline_30s", 0.075),
+            "vol_scale_min": config.get("vol_scale_min", 1.0),
+            "vol_scale_max": config.get("vol_scale_max", 1.65),
+            "venue_confirm_mode": config.get("venue_confirm_mode", "off"),
             "quiet_hours": bool(config.get("quiet_hours_enabled", False)),
         },
     }
@@ -335,6 +361,8 @@ def alerts_to_csv(rows: list[dict]) -> str:
             "pressure_pct",
             "volume_mult",
             "speed_mult",
+            "vol_scale",
+            "venue_confirm",
             "coinbase_30s",
             "perp_30s",
             "liq_30s",
@@ -357,6 +385,8 @@ def alerts_to_csv(rows: list[dict]) -> str:
                 round(r["pressure"], 1) if r["pressure"] is not None else "",
                 round(r["volume_mult"], 2) if r["volume_mult"] is not None else "",
                 round(r["speed_mult"], 2) if r["speed_mult"] is not None else "",
+                round(r.get("vol_scale", 1.0), 2),
+                r.get("venue_confirm", ""),
                 r["coinbase_30s"] or "",
                 r["perp_30s"] or "",
                 r["liq_30s"] or "",
@@ -624,9 +654,8 @@ async def stream(kind, stream_url):
                         if abs(now - y["E"] / 1000) > 10:
                             raise ValueError("Stale Futures tick")
                         if y["e"] == "aggTrade":
-                            perp.append(
-                                (now, float(y["q"]) * (-1 if y["m"] else 1))
-                            )
+                            qty = float(y["q"])
+                            perp.append((now, qty, qty * (-1 if y["m"] else 1)))
                         elif y["e"] == "forceOrder":
                             liq.append(now)
                     retry = 1
@@ -666,20 +695,36 @@ async def poll():
         await A.sleep(60)
 
 
-def context(t):
+def context(t) -> dict:
+    """Prune 30s auxiliary buffers, format UI strings, and return numeric V2 context."""
     for a in (perp, liq):
         while a and (a[0][0] if a is perp else a[0]) < t - 30:
             a.popleft()
     while len(cb) > 1 and cb[1][0] <= t - 30:
         cb.popleft()
-    aux["coin"] = (
-        f"{100 * (cb[-1][1] / cb[0][1] - 1):+.2f}%"
-        if cb and t - cb[-1][0] < 10 and 29 <= t - cb[0][0] < 40
-        else "Unavailable"
-    )
-    ok = perp and t - perp[-1][0] < 10
-    aux["perp"] = f"{sum(x[1] for x in perp):+.1f} BTC" if ok else "Unavailable"
-    aux["liq"] = str(len(liq)) if ok else "Unavailable"
+
+    cb_pct = None
+    if cb and t - cb[-1][0] < 10 and 29 <= t - cb[0][0] < 40 and cb[0][1] > 0:
+        cb_pct = 100.0 * (cb[-1][1] / cb[0][1] - 1.0)
+        aux["coin"] = f"{cb_pct:+.2f}%"
+    else:
+        aux["coin"] = "Unavailable"
+
+    perp_net = perp_vol = None
+    if perp and t - perp[-1][0] < 10:
+        perp_vol = sum(x[1] for x in perp)
+        perp_net = sum(x[2] for x in perp)
+        aux["perp"] = f"{perp_net:+.1f} BTC"
+        aux["liq"] = str(len(liq))
+    else:
+        aux["perp"] = "Unavailable"
+        aux["liq"] = "Unavailable"
+
+    return {
+        "coinbase_30s": cb_pct,
+        "perp_net_30s": perp_net,
+        "perp_vol_30s": perp_vol,
+    }
 
 
 def message(d):
@@ -701,7 +746,9 @@ def message(d):
         info += f"\n{max(b, 100 - b):.0f}% aggressive {'buying' if b >= 50 else 'selling'} (30s)"
     if d["volume"] is not None:
         info += f" | Volume {d['volume']:.1f}x"
-    return info + "\nCoinbase 30s " + aux.get("coin", "Unavailable")
+    venue = d.get("venue_confirm") or "Spot"
+    vscale = d.get("vol_scale") or 1.0
+    return f"{info}\nCoinbase 30s {aux.get('coin', 'Unavailable')} | Venue {venue} | Vol {vscale:.2f}x"
 
 
 def publish(t, d, health, summary=None):
@@ -750,7 +797,13 @@ async def preview():
         demo_alerts.clear()
         for i in range(-330, 350):
             t = 1800000000 + i
-            d = detector.step((t, *simulate(i)))
+            p, v, b, n = simulate(i)
+            cb_sim = 0.35 if 20 <= i < 65 else (-0.85 if 100 <= i < 120 else 0.0)
+            fut_net = 40.0 if 20 <= i < 65 else (-60.0 if 100 <= i < 120 else 0.0)
+            d = detector.step(
+                (t, p, v, b, n),
+                {"coinbase_30s": cb_sim, "perp_net_30s": fut_net, "perp_vol_30s": 60.0},
+            )
             if d["event"]:
                 lvl, side = d["event"]
                 msg = message(d)
@@ -779,6 +832,8 @@ async def preview():
                         "message": msg,
                         "win_status": "DEMO",
                         "tg_status": "DEMO",
+                        "venue_confirm": d.get("venue_confirm") or "",
+                        "vol_scale": d.get("vol_scale") or 1.0,
                     }
                 )
             if i >= 0:
@@ -818,14 +873,13 @@ async def live():
         if last and t != last + 1:
             gap = t - last
             if 1 < gap <= 3 and spot_fresh and detector.rows:
-                # Bridge brief 1-2s timer jitter instead of erasing 150s of warmup history
                 for k in range(1, gap):
                     detector.step((last + k, spot["p"], 0.0, 0.0, 0))
             else:
                 logging.warning("Sampling clock jumped by %s seconds", gap)
                 invalidate()
         last = t
-        context(now)
+        ctx = context(now)
 
         if not spot_fresh:
             invalidate()
@@ -854,7 +908,7 @@ async def live():
 
         row = (t, spot["p"], spot.get("q", 0), spot.get("b", 0), spot.get("n", 0))
         spot.update(q=0, b=0, n=0)
-        d = detector.step(row)
+        d = detector.step(row, ctx=ctx)
         if not ready and d["seconds"] >= 150:
             ready = True
             note(t, "BTC Radar ready | Spot monitoring active")

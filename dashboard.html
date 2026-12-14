@@ -118,7 +118,9 @@ function renderSummary(d) {
   let s = d.alert_summary || {}, a = d.aux || {};
   let cs = s.config_summary || {};
   if (cs.early_30s != null) {
-    put('cfg-line', `Early ${cs.early_30s}%/30s \u00b7 Exp ${cs.expansion_90s}%/90s \u00b7 Shock ${cs.shock_30s}%/30s \u00b7 Flow \u2265${cs.dominance_percent}% & ${cs.activity_multiple}x \u00b7 Cooldown ${cs.cooldown_minutes}m`);
+    let volTxt = cs.vol_scaling_enabled ? `Vol \u00d7(${cs.vol_baseline_30s}% floor 1.0x)` : 'Static vol';
+    let venTxt = cs.venue_confirm_mode && cs.venue_confirm_mode !== 'off' ? `Venue ${cs.venue_confirm_mode.toUpperCase()}` : 'Spot only';
+    put('cfg-line', `Early ${cs.early_30s}%/30s \u00b7 Exp ${cs.expansion_90s}%/90s \u00b7 Shock ${cs.shock_30s}%/30s \u00b7 ${volTxt} \u00b7 ${venTxt} \u00b7 Cooldown ${cs.cooldown_minutes}m`);
   }
   let lv = s.by_level_24h || {};
   put('kpi-24h', String(s.count_24h ?? 0));
@@ -162,7 +164,7 @@ function renderSummary(d) {
   let tbl = document.createElement('table');
   let thead = document.createElement('thead');
   let hr = document.createElement('tr');
-  for (let h of ['Time (MYT)', 'Level', 'Dir', 'Price', 'Move', 'Flow / Vol', 'Coinbase', 'Delivery']) {
+  for (let h of ['Time (MYT)', 'Level', 'Dir', 'Price', 'Move', 'Flow / Vol', 'Venue / Vol', 'Delivery']) {
     let th = document.createElement('th');
     th.textContent = h;
     hr.append(th);
@@ -200,7 +202,10 @@ function renderSummary(d) {
     tdFlow.textContent = fParts.length ? fParts.join(' / ') : '\u2014';
 
     let tdCb = document.createElement('td');
-    tdCb.textContent = r.coinbase_30s || '\u2014';
+    let vParts = [r.coinbase_30s || '\u2014'];
+    if (r.venue_confirm) vParts.push(r.venue_confirm);
+    if (r.vol_scale != null && Number(r.vol_scale) !== 1) vParts.push(Number(r.vol_scale).toFixed(2) + 'x');
+    tdCb.textContent = vParts.join(' \u00b7 ');
 
     let tdDel = document.createElement('td');
     tdDel.className = 'muted';
@@ -257,9 +262,11 @@ function render(d) {
     ['Coinbase change', a.coin],
     ['Futures net flow', a.perp],
     ['Liquidation reports', a.liq],
+    ['Volatility regime', d.vol_scale != null ? `${Number(d.vol_scale).toFixed(2)}\u00d7${d.vol_30s != null ? ` (\u03c330s ${Number(d.vol_30s).toFixed(3)}%)` : ''}` : '\u2014'],
   ]);
   put('summary', d.pressure == null ? 'Waiting for a baseline.' : d.pressure >= 65 ? 'Buyers dominate recent spot volume.' : d.pressure <= 35 ? 'Sellers dominate recent spot volume.' : 'No strong imbalance in spot volume.');
   lines('feeds', [
+    ['Venue gate', d.venue_confirm || 'Watching'],
     ['Windows Alarm', a.windows],
     ['Telegram', a.telegram],
     ['Open interest \u00b7 1 min', a.oi],
