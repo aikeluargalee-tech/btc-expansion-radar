@@ -991,7 +991,7 @@ async def live():
             gap = t - last
             if 1 < gap <= 3 and spot_fresh and detector.rows:
                 for k in range(1, gap):
-                    detector.step((last + k, spot["p"], 0.0, 0.0, 0))
+                    detector.seed_row((last + k, detector.rows[-1][1], 0.0, 0.0, 0))
             else:
                 logging.warning("Sampling clock jumped by %s seconds", gap)
                 invalidate()

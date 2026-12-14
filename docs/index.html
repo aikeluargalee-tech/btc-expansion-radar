@@ -179,22 +179,28 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
     reset() {
       this.rows = [];
       this._volBars = [];
+      this._startTime = null;
       this.streak = 0;
       this.quiet = 0;
     }
-    seedRow(row) {
+    _appendRow(row) {
       const [t] = row;
       if (this.rows.length && t !== this.rows[this.rows.length - 1][0] + 1) {
-        this.rows = [];
-        this._volBars = [];
+        this.reset();
       }
+      if (!this.rows.length) this._startTime = t;
       this.rows.push(row);
       if (this.rows.length > 3601) this.rows.shift();
-      if (this.rows.length >= 61 && (this.rows.length - 61) % 30 === 0) {
+      if (this.rows.length >= 61 && (t - this._startTime) % 30 === 0) {
         const r = this.rows;
         this._volBars.push(100.0 * (r[r.length - 31][1] / r[r.length - 61][1] - 1.0));
         if (this._volBars.length > 119) this._volBars.shift();
       }
+    }
+    seedRow(row) {
+      this._appendRow(row);
+      this.streak = 0;
+      this.quiet = 0;
     }
     _volatility() {
       if (this._volBars.length < 10) return [null, 1.0];
@@ -255,16 +261,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
       if (!(Number.isFinite(p) && p > 0 && Number.isFinite(v) && v >= b && b >= 0 && n >= 0)) {
         throw new Error('Invalid observation');
       }
-      if (this.rows.length && t !== this.rows[this.rows.length - 1][0] + 1) {
-        this.reset();
-      }
-      this.rows.push(row);
-      if (this.rows.length > 3601) this.rows.shift();
-      if (this.rows.length >= 61 && (this.rows.length - 61) % 30 === 0) {
-        const rr = this.rows;
-        this._volBars.push(100.0 * (rr[rr.length - 31][1] / rr[rr.length - 61][1] - 1.0));
-        if (this._volBars.length > 119) this._volBars.shift();
-      }
+      this._appendRow(row);
       const r = this.rows;
       const c = this.c;
       const moves = {};
@@ -916,9 +913,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
         for (const k of usable) {
           detector.seedRow([Math.floor(k[0] / 1000), Number(k[4]), Number(k[5]), Number(k[9]), Number(k[8])]);
         }
-        const last = usable[usable.length - 1];
-        spot.p = Number(last[4]);
-        spot.last = Date.now() / 1000;
+        // History cannot establish a live connection. Wait for a spot trade.
       }
     } catch {}
   }
@@ -930,12 +925,6 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
       const t = Math.floor(now);
       if (t === lastSec) return;
       const fresh = spot.last && now - spot.last < 10;
-      if (lastSec && t !== lastSec + 1 && fresh && detector.rows.length) {
-        const gap = t - lastSec;
-        if (gap > 1 && gap <= 3) {
-          for (let k = 1; k < gap; k++) detector.seedRow([lastSec + k, spot.p, 0, 0, 0]);
-        }
-      }
       lastSec = t;
       const ctx = updateContext(now);
       if (!fresh) {
@@ -946,7 +935,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
         const prevT = detector.rows[detector.rows.length - 1][0];
         if (t <= prevT) return;
         if (t - prevT > 1 && t - prevT <= 5) {
-          for (let k = prevT + 1; k < t; k++) detector.seedRow([k, spot.p, 0, 0, 0]);
+          for (let k = prevT + 1; k < t; k++) detector.seedRow([k, detector.rows[detector.rows.length - 1][1], 0, 0, 0]);
         }
       }
       const row = [t, spot.p, spot.q || 0, spot.b || 0, spot.n || 0];

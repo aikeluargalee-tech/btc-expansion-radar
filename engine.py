@@ -14,6 +14,7 @@ class Radar:
 
     def reset(self):
         self.rows = deque(maxlen=3601)
+        self._start_time = None
         self._vol_bars = deque(maxlen=119)
         self.streak = 0
         self.quiet = 0
@@ -92,7 +93,8 @@ class Radar:
         ok = (cb_agrees or fut_agrees) and not (cb_opposes or fut_opposes)
         return (True, tag) if ok else (False, "Divergence" if (cb_opposes or fut_opposes) else tag)
 
-    def step(self, row, ctx=None):
+    def _append_row(self, row):
+        """Append history without emitting or consuming alerts."""
         t, p, v, b, n = row
         if not (math.isfinite(p) and p > 0 and math.isfinite(v) and v >= b >= 0 and n >= 0):
             raise ValueError("Invalid observation")
@@ -100,10 +102,23 @@ class Radar:
         if r and t != r[-1][0] + 1:
             self.reset()
             r = self.rows
+        if not r:
+            self._start_time = t
         r.append(row)
-        if len(r) >= 61 and (len(r) - 61) % 30 == 0:
+        # Buffer length stops increasing at 3601. Keep the original 30s cadence.
+        if len(r) >= 61 and (t - self._start_time) % 30 == 0:
             self._vol_bars.append(100.0 * (r[-31][1] / r[-61][1] - 1.0))
 
+    def seed_row(self, row):
+        """Missing seconds cannot confirm a live streak or consume cooldown."""
+        self._append_row(row)
+        self.streak = 0
+        self.quiet = 0
+
+    def step(self, row, ctx=None):
+        self._append_row(row)
+        t, p, *_ = row
+        r = self.rows
         c = self.c
         moves = {
             str(w): round(100 * (p / r[-1 - w][1] - 1), 5) if len(r) > w else None
