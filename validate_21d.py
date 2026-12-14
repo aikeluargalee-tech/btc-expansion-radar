@@ -135,29 +135,16 @@ def load_day_data(day: str, cache_dir: Path) -> dict:
 
 
 def make_ctx(t: int, fut_map: dict, cb_close: dict) -> dict:
-    """Build contemporaneous 30s-scaled Coinbase and Futures context for epoch second t."""
-    m = t // 60
-    sec_in_min = t % 60
-
+    """Lagged proxy only. Never read the outcome of the open minute."""
+    m = t // 60 - 1
     cb_30s = None
-    if m in cb_close and (m - 1) in cb_close and cb_close[m - 1] > 0:
-        mv_cur = 100.0 * (cb_close[m] / cb_close[m - 1] - 1.0)
-        if sec_in_min < 20 and (m - 2) in cb_close and cb_close[m - 2] > 0:
-            mv_prev = 100.0 * (cb_close[m - 1] / cb_close[m - 2] - 1.0)
-            cb_30s = 0.25 * (mv_cur + mv_prev)
-        else:
-            cb_30s = 0.5 * mv_cur
-
+    if m in cb_close and cb_close.get(m - 1, 0) > 0:
+        cb_30s = 50.0 * (cb_close[m] / cb_close[m - 1] - 1.0)
     perp_net = perp_vol = None
     if m in fut_map:
-        vol_cur, net_cur = fut_map[m]
-        if sec_in_min < 20 and (m - 1) in fut_map:
-            vol_prev, net_prev = fut_map[m - 1]
-            perp_vol = 0.25 * (vol_cur + vol_prev)
-            perp_net = 0.25 * (net_cur + net_prev)
-        else:
-            perp_vol = 0.5 * vol_cur
-            perp_net = 0.5 * net_cur
+        vol, net = fut_map[m]
+        if vol > 0:
+            perp_vol, perp_net = vol / 2, net / 2
 
     return {
         "coinbase_30s": cb_30s,
@@ -204,12 +191,13 @@ def evaluate_preset(days_data: list[dict], cfg: dict) -> dict:
     r = Radar(cfg)
     all_signals = []
     per_day = {}
+    # Keep closed minutes and complete forward windows across UTC midnight.
+    prices = {row[0]: row[1] for dd in days_data for row in dd["rows"]}
+    fut_map = {k: v for dd in days_data for k, v in dd["fut_map"].items()}
+    cb_close = {k: v for dd in days_data for k, v in dd["cb_close"].items()}
     for dd in days_data:
         day = dd["day"]
         rows = dd["rows"]
-        prices = {row[0]: row[1] for row in rows}
-        fut_map = dd["fut_map"]
-        cb_close = dd["cb_close"]
         day_sigs = []
         for row in rows:
             ctx = make_ctx(row[0], fut_map, cb_close) if cfg.get("venue_confirm_mode", "off") != "off" else None
@@ -220,7 +208,7 @@ def evaluate_preset(days_data: list[dict], cfg: dict) -> dict:
                 ft5 = side * 100.0 * (prices[t + 300] / p - 1.0) if (t + 300) in prices else None
                 ft30 = side * 100.0 * (prices[t + 1800] / p - 1.0) if (t + 1800) in prices else None
                 peaks = [side * 100.0 * (prices[t + h] / p - 1.0) for h in range(1, 1801) if (t + h) in prices]
-                peak30 = max(peaks) if peaks else None
+                peak30 = max(peaks) if len(peaks) == 1800 else None
                 rec = (day, t, p, lvl, side, ft5, ft30, peak30)
                 day_sigs.append(rec)
                 all_signals.append(rec)
@@ -234,11 +222,11 @@ def evaluate_preset(days_data: list[dict], cfg: dict) -> dict:
         pk30s = [s[7] for s in sigs if s[7] is not None]
         n_days = max(1, len(subset_days))
 
-        major_days = [dd for dd in subset_days if dd["range_pct"] >= 4.0]
+        major_days = [dd for dd in subset_days if dd["range_pct"] >= 4.0 and dd["chg_pct"] != 0]
         captured = 0
         for dd in major_days:
             dir_needed = 1 if dd["chg_pct"] >= 0 else -1
-            if any(s[4] == dir_needed for s in per_day[dd["day"]]) or len(per_day[dd["day"]]) > 0:
+            if any(s[4] == dir_needed for s in per_day[dd["day"]]):
                 captured += 1
 
         return {
@@ -333,7 +321,7 @@ def main():
         },
     }
 
-    print("\n=== 21-DAY FOLLOW-UP VALIDATION (Asymmetric Floor + Cross-Venue) ===", flush=True)
+    print("\n=== 21-DAY REPLAY (lagged minute proxies, not live accuracy) ===", flush=True)
     for name, cfg in presets.items():
         res = evaluate_preset(days_data, cfg)
         print(f"\n{name}")
@@ -343,7 +331,7 @@ def main():
                 f"  {bucket:10s} ({b['days']:2d}d): total={b['total']:3d} ({b['per_day']:4.2f}/d) "
                 f"[E={b['early']:3d} X={b['exp']:2d} S={b['shock']:2d}] | "
                 f"hit>=0.5%={b['hit_05']}% hit>=1.0%={b['hit_10']}% | "
-                f"med5m={b['med_5m']}% med30m={b['med_30m']}% | major={b['major_cap']}"
+                f"med5m={b['med_5m']}% med30m={b['med_30m']}% | directional_days={b['major_cap']}"
             )
 
 

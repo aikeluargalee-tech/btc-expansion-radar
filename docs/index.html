@@ -64,7 +64,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
 </style>
 <main>
 <header>
-  <div><b>&#8383;</b> &nbsp; BTC Expansion Radar <small>&middot; Browser Viewer</small></div>
+  <div><b>&#8383;</b> &nbsp; BTC Expansion Radar V2.1 <small>&middot; Browser Viewer</small></div>
   <div class="row">
     <button class="btn arm-btn" id="arm-sound-btn">Arm Sound</button>
     <small id="time"></small>
@@ -340,6 +340,9 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
       }
       if (level) {
         this.quiet = 0;
+        d.trigger_window = level === 3 ? (Math.abs(a) >= s30 ? '30' : '90')
+          : level === 2 ? (side * m >= x90 ? '90' : '300')
+          : (side * a >= e30 ? '30' : '90');
         const [venueOk, venueTag] = this._venueCheck(level, side, a, ctx);
         d.venue_confirm = venueTag;
         if (!venueOk) {
@@ -476,8 +479,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
     const [level, side] = d.event;
     if (!level) return `Activity easing | Previous ${side > 0 ? 'up' : 'down'} signal has cooled.`;
     const m = d.moves;
-    const valid = ['30', '90', '300'].filter(w => m[w] !== null);
-    const w = valid.reduce((best, cur) => (side * m[cur] > side * m[best] ? cur : best), valid[0]);
+    const w = d.trigger_window;
     let info = `${LABELS[level]} ${side > 0 ? 'UP' : 'DOWN'} | BTC/USDT\n${d.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT  ${m[w] > 0 ? '+' : ''}${m[w].toFixed(2)}% in ${w}s`;
     if (d.pressure !== null) {
       const b = d.pressure;
@@ -659,8 +661,10 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
       : health === 'WARMING UP'
         ? `Collecting trades \u00b7 ${Math.max(0, 150 - (d.seconds || 0))} seconds until full monitoring`
         : '';
-    el('warning').hidden = !warnMsg;
-    put('warning', warnMsg);
+    const limited = aux.coin === 'Unavailable' || aux.perp === 'Unavailable';
+    const warning = warnMsg || (limited ? 'Limited confirmation. Alerts can use one venue or spot alone while feeds recover.' : '');
+    el('warning').hidden = !warning;
+    put('warning', warning);
     put('time', fmtSGT(nowSec) + ' SGT');
     put('health', health);
     el('health').className = health === 'LIVE' ? 'up' : 'warn';
@@ -725,13 +729,43 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
     renderSummary(nowSec);
   }
 
+  function appendTick(buffer, tick) {
+    if (buffer.length && tick[0] - buffer[buffer.length - 1][0] >= 10) buffer.length = 0;
+    buffer.push(tick);
+  }
+
+  function resetSpot() {
+    for (const key of Object.keys(spot)) delete spot[key];
+    detector.reset(); // Keep sent alarms and cooldowns.
+  }
+
+  function acceptSpot(x, now) {
+    const id = Number(x.a), p = Number(x.p), q = Number(x.q);
+    const count = Number(x.l) - Number(x.f) + 1;
+    const ts = Number(x.T) / 1000;
+    if (!Number.isSafeInteger(id) || !Number.isFinite(ts) || Math.abs(now - ts) > 5 ||
+        !Number.isFinite(p) || p <= 0 || !Number.isFinite(q) || q <= 0 ||
+        !Number.isSafeInteger(count) || count < 1 || typeof x.m !== 'boolean') {
+      resetSpot();
+      return;
+    }
+    if (spot.id !== undefined && id <= spot.id) return;
+    if (spot.id !== undefined && (id !== spot.id + 1 || now - spot.last >= 10)) resetSpot();
+    spot.id = id;
+    spot.last = now;
+    spot.p = p;
+    spot.q = (spot.q || 0) + q;
+    spot.b = (spot.b || 0) + (x.m ? 0 : q);
+    spot.n = (spot.n || 0) + count;
+  }
+
   function updateContext(now) {
-    while (perp.length && perp[0][0] < now - 30) perp.shift();
+    while (perp.length > 1 && perp[1][0] <= now - 30) perp.shift();
     while (liq.length && liq[0] < now - 30) liq.shift();
     while (cb.length > 1 && cb[1][0] <= now - 30) cb.shift();
 
     let cbPct = null;
-    if (cb.length && now - cb[cb.length - 1][0] < 10 && 29 <= now - cb[0][0] && now - cb[0][0] < 40 && cb[0][1] > 0) {
+    if (cb.length && now >= cb[cb.length - 1][0] && now - cb[cb.length - 1][0] < 10 && 30 <= now - cb[0][0] && now - cb[0][0] < 40 && cb[0][1] > 0) {
       cbPct = 100 * (cb[cb.length - 1][1] / cb[0][1] - 1);
       aux.coin = `${cbPct >= 0 ? '+' : ''}${cbPct.toFixed(2)}%`;
     } else {
@@ -739,9 +773,10 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
     }
 
     let perpNet = null, perpVol = null;
-    if (perp.length && now - perp[perp.length - 1][0] < 10) {
-      perpVol = perp.reduce((acc, x) => acc + x[1], 0);
-      perpNet = perp.reduce((acc, x) => acc + x[2], 0);
+    if (perp.length > 1 && now - perp[0][0] >= 30 && now - perp[0][0] < 40 &&
+        now >= perp[perp.length - 1][0] && now - perp[perp.length - 1][0] < 10) {
+      perpVol = perp.reduce((acc, x, i) => i ? acc + x[1] : acc, 0);
+      perpNet = perp.reduce((acc, x, i) => i ? acc + x[2] : acc, 0);
       aux.perp = `${perpNet >= 0 ? '+' : ''}${perpNet.toFixed(1)} BTC`;
       aux.liq = String(liq.length);
     } else {
@@ -765,31 +800,19 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
         const now = Date.now() / 1000;
         const x = JSON.parse(ev.data);
         if (kind === 'spot') {
-          const id = Number(x.a), p = Number(x.p), q = Number(x.q);
-          if (spot.id !== undefined && id <= spot.id) return;
-          if (spot.id !== undefined && id !== spot.id + 1) {
-            spot.q = 0; spot.b = 0; spot.n = 0;
+          acceptSpot(x, now);
+        } else if (kind === 'cb' && x.type === 'ticker') {
+          const ts = Date.parse(x.time) / 1000, price = Number(x.price);
+          if (!Number.isFinite(ts) || Math.abs(now - ts) > 10 || !Number.isFinite(price) || price <= 0) {
+            cb.length = 0;
+            return;
           }
-          spot.id = id;
-          spot.last = now;
-          spot.p = p;
-          spot.q = (spot.q || 0) + q;
-          spot.b = (spot.b || 0) + (x.m ? 0 : q);
-          spot.n = (spot.n || 0) + 1;
-        } else if (kind === 'cb') {
-          if (x.type !== 'ticker' || !x.time) return;
-          cb.push([now, Number(x.price)]);
-        } else if (kind === 'futures' && x.data) {
-          const y = x.data;
-          if (y.e === 'aggTrade') {
-            const qty = Number(y.q);
-            perp.push([now, qty, qty * (y.m ? -1 : 1)]);
-          } else if (y.e === 'forceOrder') liq.push(now);
+          appendTick(cb, [now, price]);
         }
       };
       ws.onclose = () => {
         if (kind === 'cb') cb.length = 0;
-        if (kind === 'futures') { perp.length = 0; liq.length = 0; }
+        if (kind === 'spot') resetSpot();
         setTimeout(open, retry);
         retry = Math.min(30000, retry * 2);
       };
@@ -834,7 +857,11 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
           const y = x.data;
           if (y.e === 'aggTrade') {
             const qty = Number(y.q);
-            perp.push([now, qty, qty * (y.m ? -1 : 1)]);
+            if (!(Math.abs(now - y.T / 1000) <= 10 && Number.isFinite(qty) && qty > 0 && typeof y.m === 'boolean')) {
+              perp.length = 0;
+              return;
+            }
+            appendTick(perp, [now, qty, qty * (y.m ? -1 : 1)]);
           } else if (y.e === 'forceOrder') liq.push(now);
         } else {
           if (x.event || !Array.isArray(x.data)) return;
@@ -842,7 +869,11 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
           if (ch === 'trades') {
             for (const item of x.data) {
               const qty = Number(item.sz) * 0.01;
-              perp.push([now, qty, item.side === 'buy' ? qty : -qty]);
+              if (!(Math.abs(now - item.ts / 1000) <= 10 && Number.isFinite(qty) && qty > 0 && ['buy', 'sell'].includes(item.side))) {
+                perp.length = 0;
+                return;
+              }
+              appendTick(perp, [now, qty, item.side === 'buy' ? qty : -qty]);
             }
           } else if (ch === 'liquidation-orders') {
             for (const item of x.data) {
@@ -900,8 +931,8 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
   async function prewarm() {
     try {
       const [r1s, r1m] = await Promise.all([
-        fetch('https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1s&limit=1000'),
-        fetch('https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1m&limit=65'),
+        fetch('https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1s&limit=1000', {signal: AbortSignal.timeout(8000)}),
+        fetch('https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1m&limit=65', {signal: AbortSignal.timeout(8000)}),
       ]);
       const k1s = await r1s.json();
       const k1m = await r1m.json();
@@ -924,10 +955,11 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
       const now = Date.now() / 1000;
       const t = Math.floor(now);
       if (t === lastSec) return;
-      const fresh = spot.last && now - spot.last < 10;
+      const fresh = spot.last && now >= spot.last && now - spot.last < 10;
       lastSec = t;
       const ctx = updateContext(now);
       if (!fresh) {
+        if (spot.last) resetSpot();
         renderUI(t, { phase: 'Waiting for fresh spot data', moves: {}, seconds: detector.rows.length }, 'OFFLINE');
         return;
       }
@@ -946,8 +978,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
         const msg = formatMsg(d);
         events.unshift([fmtSGT(t), msg]);
         if (events.length > 6) events.pop();
-        const valid = ['30', '90', '300'].filter(w => d.moves[w] !== null);
-        const mw = lvl > 0 && valid.length ? valid.reduce((a, b) => (side * d.moves[b] > side * d.moves[a] ? b : a), valid[0]) : null;
+        const mw = lvl > 0 ? d.trigger_window : null;
         const del = lvl > 0 ? deliverBrowserAlert(lvl, `BTC ${LABELS[lvl]} ${side > 0 ? 'UP' : 'DOWN'}`, msg) : 'SILENT';
         alertHistory.unshift({
           ts: t,
@@ -1026,7 +1057,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
       return entry ? Math.max(0, CFG.cooldown_minutes * 60 - Math.max(0, nowSec - entry[1])) : 0;
     };
     const linesOut = [
-      `=== BTC EXPANSION RADAR V2 · AI DATA PACKET ===`,
+      `=== BTC EXPANSION RADAR V2.1 · AI DATA PACKET ===`,
       `Timestamp: ${fmtSGT(nowSec, true)} SGT | Source: Browser Viewer (GitHub Pages)`,
       `Health: ${d.health || 'n/a'} | Phase: ${d.phase || 'n/a'} | Spot History: ${Math.min(3600, Math.max(0, (d.seconds || 1) - 1))}s`,
       ``,

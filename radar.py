@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 import io
 import json
 import logging
+import math
 from logging.handlers import RotatingFileHandler
 import os
 from pathlib import Path
@@ -150,7 +151,7 @@ def insert_alert(
         m = d.get("moves") or {}
         valid = [w for w in ("30", "90", "300") if m.get(w) is not None]
         if valid:
-            move_win = max(valid, key=lambda w: side * m[w])
+            move_win = d.get("trigger_window") or max(valid, key=lambda w: side * m[w])
             move_pct = m[move_win]
     try:
         cur = conn.execute(
@@ -596,11 +597,25 @@ def invalidate():
     detector.reset()
 
 
+def append_tick(buffer, tick):
+    if buffer and tick[0] - buffer[-1][0] >= 10:
+        buffer.clear()
+    buffer.append(tick)
+
+
 def trade(x, now):
     ts = x["T"] / 1000
-    if abs(now - ts) > 5:
+    if not math.isfinite(ts) or abs(now - ts) > 5:
+        invalidate()
         raise ValueError("Stale data or incorrect clock")
     p, q, i = float(x["p"]), float(x["q"]), int(x["a"])
+    if not (math.isfinite(p) and p > 0 and math.isfinite(q) and q > 0 and isinstance(x["m"], bool)):
+        invalidate()
+        raise ValueError("Invalid spot trade")
+    count = int(x["l"]) - int(x["f"]) + 1
+    if count < 1:
+        invalidate()
+        raise ValueError("Invalid spot trade range")
     if i <= spot.get("id", -1):
         return
     if "id" in spot and i != spot["id"] + 1:
@@ -612,7 +627,7 @@ def trade(x, now):
         p=p,
         q=spot.get("q", 0) + q,
         b=spot.get("b", 0) + (0 if x["m"] else q),
-        n=spot.get("n", 0) + 1,
+        n=spot.get("n", 0) + count,
     )
 
 
@@ -648,14 +663,14 @@ async def stream(kind, stream_url):
                         ts = datetime.fromisoformat(x["time"]).timestamp()
                         if abs(now - ts) > 10:
                             raise ValueError("Stale Coinbase tick")
-                        cb.append((now, float(x["price"])))
+                        append_tick(cb, (now, float(x["price"])))
                     else:
                         y = x["data"]
-                        if abs(now - y["E"] / 1000) > 10:
+                        if abs(now - y.get("T", y["E"]) / 1000) > 10:
                             raise ValueError("Stale Futures tick")
                         if y["e"] == "aggTrade":
                             qty = float(y["q"])
-                            perp.append((now, qty, qty * (-1 if y["m"] else 1)))
+                            append_tick(perp, (now, qty, qty * (-1 if y["m"] else 1)))
                         elif y["e"] == "forceOrder":
                             liq.append(now)
                     retry = 1
@@ -687,7 +702,7 @@ def parse_okx_message(raw: str, now: float, perp_dq, liq_dq) -> bool:
                 raise ValueError("Stale OKX Futures tick")
             qty_btc = float(item["sz"]) * 0.01
             signed = qty_btc if item.get("side") == "buy" else -qty_btc
-            perp_dq.append((now, qty_btc, signed))
+            append_tick(perp_dq, (now, qty_btc, signed))
         return True
     if ch == "liquidation-orders":
         for item in x["data"]:
@@ -749,11 +764,11 @@ async def futures_stream():
                     if src == "Binance":
                         x = json.loads(raw)
                         y = x["data"]
-                        if abs(now - y["E"] / 1000) > 10:
+                        if abs(now - y.get("T", y["E"]) / 1000) > 10:
                             raise ValueError("Stale Futures tick")
                         if y["e"] == "aggTrade":
                             qty = float(y["q"])
-                            perp.append((now, qty, qty * (-1 if y["m"] else 1)))
+                            append_tick(perp, (now, qty, qty * (-1 if y["m"] else 1)))
                         elif y["e"] == "forceOrder":
                             liq.append(now)
                     else:
@@ -814,23 +829,25 @@ async def poll():
 
 def context(t) -> dict:
     """Prune 30s auxiliary buffers, format UI strings, and return numeric V2 context."""
-    for a in (perp, liq):
-        while a and (a[0][0] if a is perp else a[0]) < t - 30:
-            a.popleft()
+    while liq and liq[0] < t - 30:
+        liq.popleft()
+    # Retain one boundary tick as proof of coverage, excluded from sums.
+    while len(perp) > 1 and perp[1][0] <= t - 30:
+        perp.popleft()
     while len(cb) > 1 and cb[1][0] <= t - 30:
         cb.popleft()
 
     cb_pct = None
-    if cb and t - cb[-1][0] < 10 and 29 <= t - cb[0][0] < 40 and cb[0][1] > 0:
+    if cb and 0 <= t - cb[-1][0] < 10 and 30 <= t - cb[0][0] < 40 and cb[0][1] > 0:
         cb_pct = 100.0 * (cb[-1][1] / cb[0][1] - 1.0)
         aux["coin"] = f"{cb_pct:+.2f}%"
     else:
         aux["coin"] = "Unavailable"
 
     perp_net = perp_vol = None
-    if perp and t - perp[-1][0] < 10:
-        perp_vol = sum(x[1] for x in perp)
-        perp_net = sum(x[2] for x in perp)
+    if len(perp) > 1 and 30 <= t - perp[0][0] < 40 and 0 <= t - perp[-1][0] < 10:
+        perp_vol = sum(x[1] for x in perp if x[0] > t - 30)
+        perp_net = sum(x[2] for x in perp if x[0] > t - 30)
         aux["perp"] = f"{perp_net:+.1f} BTC"
         aux["liq"] = str(len(liq))
     else:
@@ -853,7 +870,7 @@ def message(d):
             + " signal has cooled."
         )
     m = d["moves"]
-    w = max((w for w in ("30", "90", "300") if m[w] is not None), key=lambda w: side * m[w])
+    w = d.get("trigger_window") or max((w for w in ("30", "90", "300") if m[w] is not None), key=lambda w: side * m[w])
     info = (
         f"{LABELS[level]} {'UP' if side > 0 else 'DOWN'} | BTC/USDT\n"
         f"{d['price']:,.2f} USDT  {m[w]:+.2f}% in {w}s"
@@ -926,8 +943,7 @@ async def preview():
                 msg = message(d)
                 note(t, msg)
                 m = d.get("moves") or {}
-                valid = [w for w in ("30", "90", "300") if m.get(w) is not None]
-                mw = max(valid, key=lambda w: side * m[w]) if (lvl > 0 and valid) else None
+                mw = d.get("trigger_window") if lvl > 0 else None
                 demo_alerts.appendleft(
                     {
                         "id": len(demo_alerts) + 1,

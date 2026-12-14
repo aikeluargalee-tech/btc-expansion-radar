@@ -1,5 +1,4 @@
-# BTC Expansion Radar V2 — Calibrated Smoke Alarm Configuration
-# Validated across 21 days of Binance Spot 1s + Futures 1m + Coinbase 1m (2026-11-22 .. 2026-12-12)
+# BTC Expansion Radar V2.1 — thresholds unchanged, historical accuracy unverified
 # Price move thresholds are in percentage points (0.28 means 0.28%).
 
 early_30s = 0.28

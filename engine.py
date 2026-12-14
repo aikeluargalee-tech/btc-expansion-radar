@@ -1,4 +1,4 @@
-"""One row per second: UTC epoch second, last price, BTC, taker-buy BTC, aggregate count."""
+"""One row per second: UTC epoch second, last price, BTC, taker-buy BTC, individual trade count."""
 from collections import deque
 from itertools import islice
 import math
@@ -198,7 +198,14 @@ class Radar:
         if t - st["last"] > 900 or t < st["last"]:
             st.update(side=0, level=0)
 
+        # Prefer the shortest qualifying window for the actual tier.
         if level:
+            if level == 3:
+                d["trigger_window"] = "30" if abs(a) >= s30 else "90"
+            elif level == 2:
+                d["trigger_window"] = "90" if side * m >= x90 else "300"
+            else:
+                d["trigger_window"] = "30" if side * a >= e30 else "90"
             self.quiet = 0
             venue_ok, venue_tag = self._venue_check(level, side, a, ctx)
             d["venue_confirm"] = venue_tag

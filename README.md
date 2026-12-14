@@ -10,7 +10,7 @@ An independent, lightweight **BTC/USDT smoke alarm** for Windows. It monitors re
 ## Live Browser Viewer (GitHub Pages)
 
 - **URL:** https://aikeluargalee-tech.github.io/btc-expansion-radar/
-- **How it works:** Runs 100% in your browser via [`docs/index.html`](docs/index.html) using public Binance Spot/Futures WebSockets, Coinbase ticker, and Binance 1s klines pre-warming (instant `LIVE` status on load, Web Audio chimes via **Arm Sound**, and `localStorage` alert history).
+- **How it works:** Runs 100% in your browser via [`docs/index.html`](docs/index.html) using public Binance Spot/Futures WebSockets, Coinbase ticker, and Binance 1s klines pre-warming (live status after a fresh spot trade and sufficient history, Web Audio chimes via **Arm Sound**, and `localStorage` alert history).
 - **Important difference from the Windows daemon:** Browsers suspend background tabs and locked screens. Use the GitHub Pages URL for convenient live viewing on any device; keep the Windows desktop daemon (`START_RADAR.bat` / `BTCExpansionRadarV1` task) for 24/7 background monitoring and Windows notifications.
 
 ---
@@ -32,21 +32,15 @@ Configured in [`SETTINGS.toml`](SETTINGS.toml) (evaluated once per second on Bin
 
 ---
 
-## 21-Day Multi-Venue Validation (`2026-11-22` .. `2026-12-12`)
+## V2.1 reliability and validation
 
-Validated across 21 consecutive days of real Binance Spot 1s klines, Binance USD-M Futures 1m klines, and Coinbase `BTC-USD` 1m candles (`validate_21d.py`), spanning `-13.96%` crash days (`21.98%` range) to `~2.2%` quiet days:
+Spot trades older than five seconds or more than five seconds ahead of the local clock invalidate the current sample history. A gap in Binance aggregate IDs starts a new history. Speed counts individual trades from the first and last trade IDs, consistent with the historical candle count.
 
-| Preset | 21d Total (/day) | Quiet Days (4d) | Expansion Days (10d) | 21d Hit ≥0.5% / ≥1.0% | Out-of-Sample (Last 7d) Hit ≥0.5% | Major Days Captured |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Balanced Static** | 356 (`16.95/d`) | 13 (`3.25/d`) | 281 (`28.10/d`) | 55.1% / 29.5% | 45.9% | 14/14 (100%) |
-| **V2-A Static + Venue (`both`)** | 264 (`12.57/d`) | 6 (`1.50/d`) | 215 (`21.50/d`) | **61.0% / 35.6%** | **50.0%** | 14/14 (100%) |
-| **V2-B AsymVol (`0.075`, `1.0–1.65×`) + Venue (`both`) [Active]** | **148 (`7.05/d`)** | **5 (`1.25/d`)** | **108 (`10.80/d`, 69.4% hit ≥0.5%)** | **60.1% / 32.4%** | **50.0%** | **14/14 (100%)** |
-| **V2-C AsymVol (`0.085`, `1.0–1.65×`) + Venue (`both`)** | 162 (`7.71/d`) | 5 (`1.25/d`) | 121 (`12.10/d`) | 59.9% / 31.5% | 48.4% | 14/14 (100%) |
-| **V2-D AsymVol (`0.075`, `1.0–1.65×`) + Venue (`any`)** | 206 (`9.81/d`) | 11 (`2.75/d`) | 151 (`15.10/d`) | 50.0% / 25.7% | 36.9% | 14/14 (100%) |
+Coinbase and futures need 30 seconds of coverage. An interruption of ten seconds restarts that window. The dashboard warns when confirmation is limited. With one healthy auxiliary feed, Early and Expansion require that feed. With neither, the existing spot-only fallback remains active. Shock retains its Coinbase guard. New alerts report the shortest qualifying window for their tier. Older saved alerts retain their original labels.
 
-**V2-B** cut quiet-day noise by **62%** (`3.25/d → 1.25/d`), cut crash/expansion overload by **62%** (`28.1/d → 10.8/d`), lifted expansion-day 30m follow-through (`≥0.5%`) to **69.4%**, improved out-of-sample hit rate (`45.9% → 50.0%`), and preserved **14/14 (100%)** major-move day capture.
+The previous 21-day accuracy and capture figures are withdrawn. The old replay used unfinished minutes and counted any alert as a successful day. Run `python validate_21d.py` for a historical approximation using the last closed minute. Half of the prior minute's return and flow approximate the 30-second inputs. This cannot reproduce live trade timing. A directional day requires a matching alert on a day with at least 4% range and a nonzero open-to-close change. It does not measure advance warning. Peak follow-through requires a full 1,800 seconds of future observations.
 
----
+Run `python -m unittest discover` with Python 3.11+, websockets 16 and Node.js for the complete offline suite.
 
 ## Dashboard & Persistent Alert Summary
 

@@ -72,11 +72,12 @@ class Check(unittest.TestCase):
     def test_dedupe(self):
         app.detector = Radar(app.cfg)
         app.invalidate()
-        x = dict(T=1000, p="50000", q="1", a=1, m=True)
+        x = dict(T=1000, p="50000", q="1", a=1, f=51, l=54, m=True)
         app.trade(x, 1)
         app.trade(x, 1)
         self.assertEqual(app.spot["q"], 1)
         self.assertEqual(app.spot["b"], 0)
+        self.assertEqual(app.spot["n"], 4)
         with self.assertRaises(ValueError):
             app.trade(x, 10)
 
