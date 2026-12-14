@@ -672,24 +672,141 @@ async def stream(kind, stream_url):
             retry = min(30, retry * 2)
 
 
+def parse_okx_message(raw: str, now: float, perp_dq, liq_dq) -> bool:
+    """Parse OKX BTC-USDT-SWAP trades and liquidation messages into 30s buffers."""
+    if not raw or raw == "pong":
+        return False
+    x = json.loads(raw)
+    if "event" in x or not isinstance(x.get("data"), list):
+        return False
+    ch = (x.get("arg") or {}).get("channel")
+    if ch == "trades":
+        for item in x["data"]:
+            ts = int(item["ts"]) / 1000.0
+            if abs(now - ts) > 10:
+                raise ValueError("Stale OKX Futures tick")
+            qty_btc = float(item["sz"]) * 0.01
+            signed = qty_btc if item.get("side") == "buy" else -qty_btc
+            perp_dq.append((now, qty_btc, signed))
+        return True
+    if ch == "liquidation-orders":
+        for item in x["data"]:
+            if item.get("instId") != "BTC-USDT-SWAP":
+                continue
+            for _ in item.get("details") or [item]:
+                liq_dq.append(now)
+        return True
+    return False
+
+
+async def futures_stream():
+    """Stream Binance USD-M Futures with automatic failover to OKX BTC-USDT-SWAP."""
+    sources = (
+        (
+            "Binance",
+            "wss://fstream.binance.com/market/stream?streams=btcusdt@aggTrade/btcusdt@forceOrder",
+            5,
+        ),
+        ("OKX", "wss://ws.okx.com/ws/v5/public", 8),
+    )
+    idx = 0
+    retry = 1
+    while True:
+        src, stream_url, open_to = sources[idx]
+        try:
+            async with connect(
+                stream_url,
+                open_timeout=open_to,
+                ping_interval=20 if src == "Binance" else None,
+                ping_timeout=15 if src == "Binance" else None,
+                close_timeout=2,
+            ) as ws:
+                aux["futures_src"] = src
+                if src == "OKX":
+                    await ws.send(
+                        json.dumps(
+                            {
+                                "op": "subscribe",
+                                "args": [
+                                    {"channel": "trades", "instId": "BTC-USDT-SWAP"},
+                                    {"channel": "liquidation-orders", "instType": "SWAP"},
+                                ],
+                            }
+                        )
+                    )
+                last_ping = clock()
+                while True:
+                    try:
+                        raw = await A.wait_for(ws.recv(), 18)
+                    except A.TimeoutError:
+                        if src == "OKX" and clock() - last_ping >= 15:
+                            await ws.send("ping")
+                            last_ping = clock()
+                            raw = await A.wait_for(ws.recv(), 8)
+                        else:
+                            raise
+                    now = clock()
+                    if src == "Binance":
+                        x = json.loads(raw)
+                        y = x["data"]
+                        if abs(now - y["E"] / 1000) > 10:
+                            raise ValueError("Stale Futures tick")
+                        if y["e"] == "aggTrade":
+                            qty = float(y["q"])
+                            perp.append((now, qty, qty * (-1 if y["m"] else 1)))
+                        elif y["e"] == "forceOrder":
+                            liq.append(now)
+                    else:
+                        parse_okx_message(raw, now, perp, liq)
+                    retry = 1
+        except Exception as exc:
+            logging.warning("futures(%s) %s: %.160s", src, type(exc).__name__, str(exc))
+            perp.clear()
+            liq.clear()
+            idx = (idx + 1) % len(sources)
+            if idx == 0:
+                await A.sleep(retry)
+                retry = min(30, retry * 2)
+            else:
+                await A.sleep(0.5)
+
+
 def interest():
-    with urllib.request.urlopen(
-        "https://fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT", timeout=8
-    ) as f:
-        x = json.load(f)
-    if abs(clock() - x["time"] / 1000) > 90:
-        raise ValueError("Stale OI")
-    return float(x["openInterest"])
+    """Fetch open interest from Binance Futures, falling back to OKX SWAP."""
+    try:
+        with urllib.request.urlopen(
+            "https://fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT", timeout=4
+        ) as f:
+            x = json.load(f)
+        if abs(clock() - x["time"] / 1000) > 90:
+            raise ValueError("Stale Binance OI")
+        return "Binance", float(x["openInterest"])
+    except Exception:
+        req = urllib.request.Request(
+            "https://www.okx.com/api/v5/public/open-interest?instType=SWAP&instId=BTC-USDT-SWAP",
+            headers={"User-Agent": "btc-radar"},
+        )
+        with urllib.request.urlopen(req, timeout=6) as f:
+            x = json.load(f)
+        row = (x.get("data") or [])[0]
+        if abs(clock() - int(row["ts"]) / 1000.0) > 90:
+            raise ValueError("Stale OKX OI")
+        return "OKX", float(row["oiCcy"])
 
 
 async def poll():
+    prev_src = None
     prev = None
     while True:
         try:
-            v = await A.to_thread(interest)
+            src, v = await A.to_thread(interest)
+            if src != prev_src:
+                prev = None
+                prev_src = src
             aux["oi"] = f"{(v / prev - 1) * 100:+.2f}%" if prev else "Sampling"
             prev = v
         except Exception:
+            prev_src = None
             prev = None
             aux["oi"] = "Unavailable"
         await A.sleep(60)
@@ -1020,10 +1137,7 @@ async def main():
             poll(),
             stream("spot", "wss://data-stream.binance.vision/ws/btcusdt@aggTrade"),
             stream("cb", "wss://ws-feed.exchange.coinbase.com"),
-            stream(
-                "futures",
-                "wss://fstream.binance.com/market/stream?streams=btcusdt@aggTrade/btcusdt@forceOrder",
-            ),
+            futures_stream(),
         ]
 
     print("BTC Radar running at", url)

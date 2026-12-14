@@ -798,16 +798,98 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
     open();
   }
 
+  function connectFutures() {
+    const sources = [
+      { name: 'Binance', url: 'wss://fstream.binance.com/market/stream?streams=btcusdt@aggTrade/btcusdt@forceOrder', timeoutMs: 5000 },
+      { name: 'OKX', url: 'wss://ws.okx.com/ws/v5/public', timeoutMs: 8000 },
+    ];
+    let idx = 0, retry = 1000;
+    const open = () => {
+      const src = sources[idx];
+      const ws = new WebSocket(src.url);
+      let opened = false, pingTimer = null;
+      const openGuard = setTimeout(() => { if (!opened) { try { ws.close(); } catch {} } }, src.timeoutMs);
+      ws.onopen = () => {
+        opened = true;
+        clearTimeout(openGuard);
+        retry = 1000;
+        aux.futures_src = src.name;
+        if (src.name === 'OKX') {
+          ws.send(JSON.stringify({
+            op: 'subscribe',
+            args: [
+              { channel: 'trades', instId: 'BTC-USDT-SWAP' },
+              { channel: 'liquidation-orders', instType: 'SWAP' },
+            ],
+          }));
+          pingTimer = setInterval(() => { if (ws.readyState === 1) ws.send('ping'); }, 20000);
+        }
+      };
+      ws.onmessage = ev => {
+        if (!ev.data || ev.data === 'pong') return;
+        const now = Date.now() / 1000;
+        const x = JSON.parse(ev.data);
+        if (src.name === 'Binance') {
+          if (!x.data) return;
+          const y = x.data;
+          if (y.e === 'aggTrade') {
+            const qty = Number(y.q);
+            perp.push([now, qty, qty * (y.m ? -1 : 1)]);
+          } else if (y.e === 'forceOrder') liq.push(now);
+        } else {
+          if (x.event || !Array.isArray(x.data)) return;
+          const ch = x.arg && x.arg.channel;
+          if (ch === 'trades') {
+            for (const item of x.data) {
+              const qty = Number(item.sz) * 0.01;
+              perp.push([now, qty, item.side === 'buy' ? qty : -qty]);
+            }
+          } else if (ch === 'liquidation-orders') {
+            for (const item of x.data) {
+              if (item.instId !== 'BTC-USDT-SWAP') continue;
+              const det = item.details && item.details.length ? item.details : [item];
+              for (let k = 0; k < det.length; k++) liq.push(now);
+            }
+          }
+        }
+      };
+      ws.onclose = () => {
+        clearTimeout(openGuard);
+        if (pingTimer) clearInterval(pingTimer);
+        perp.length = 0; liq.length = 0;
+        idx = (idx + 1) % sources.length;
+        const delay = idx === 0 ? retry : 400;
+        if (idx === 0) retry = Math.min(30000, retry * 2);
+        setTimeout(open, delay);
+      };
+      ws.onerror = () => { try { ws.close(); } catch {} };
+    };
+    open();
+  }
+
   async function pollOI() {
-    let prev = null;
+    let prevSrc = null, prev = null;
     while (true) {
+      let src = null, v = null;
       try {
-        const resp = await fetch('https://fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT');
+        const resp = await fetch('https://fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT', { signal: AbortSignal.timeout(4000) });
         const x = await resp.json();
-        const v = Number(x.openInterest);
+        if (x && x.openInterest != null) { src = 'Binance'; v = Number(x.openInterest); }
+      } catch {}
+      if (v === null) {
+        try {
+          const resp = await fetch('https://www.okx.com/api/v5/public/open-interest?instType=SWAP&instId=BTC-USDT-SWAP', { signal: AbortSignal.timeout(6000) });
+          const x = await resp.json();
+          const row = x && x.data && x.data[0];
+          if (row && row.oiCcy != null) { src = 'OKX'; v = Number(row.oiCcy); }
+        } catch {}
+      }
+      if (v !== null && Number.isFinite(v)) {
+        if (src !== prevSrc) { prev = null; prevSrc = src; }
         aux.oi = prev ? `${((v / prev - 1) * 100 >= 0 ? '+' : '')}${((v / prev - 1) * 100).toFixed(2)}%` : 'Sampling';
         prev = v;
-      } catch {
+      } else {
+        prevSrc = null;
         prev = null;
         aux.oi = 'Unavailable';
       }
@@ -936,7 +1018,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
 
   prewarm().finally(() => {
     connectStream('spot', 'wss://data-stream.binance.vision/ws/btcusdt@aggTrade');
-    connectStream('futures', 'wss://fstream.binance.com/market/stream?streams=btcusdt@aggTrade/btcusdt@forceOrder');
+    connectFutures();
     connectStream('cb', 'wss://ws-feed.exchange.coinbase.com');
     pollOI();
     startSampling();

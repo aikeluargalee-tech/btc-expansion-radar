@@ -405,6 +405,72 @@ class Check(unittest.TestCase):
             finally:
                 migrated.close()
 
+    def test_okx_futures_parser_and_oi_failover(self):
+        from collections import deque
+        import io as _io
+
+        perp_dq = deque()
+        liq_dq = deque()
+        now = 1800000000.0
+        self.assertFalse(app.parse_okx_message("pong", now, perp_dq, liq_dq))
+        self.assertFalse(
+            app.parse_okx_message(json.dumps({"event": "subscribe"}), now, perp_dq, liq_dq)
+        )
+
+        # 200 contracts buy = +2.0 BTC, 50 contracts sell = -0.5 BTC
+        msg_trades = json.dumps(
+            {
+                "arg": {"channel": "trades", "instId": "BTC-USDT-SWAP"},
+                "data": [
+                    {"sz": "200", "side": "buy", "ts": str(int(now * 1000))},
+                    {"sz": "50", "side": "sell", "ts": str(int(now * 1000))},
+                ],
+            }
+        )
+        self.assertTrue(app.parse_okx_message(msg_trades, now, perp_dq, liq_dq))
+        self.assertAlmostEqual(sum(x[1] for x in perp_dq), 2.5)
+        self.assertAlmostEqual(sum(x[2] for x in perp_dq), 1.5)
+
+        msg_liq = json.dumps(
+            {
+                "arg": {"channel": "liquidation-orders", "instType": "SWAP"},
+                "data": [
+                    {"instId": "ETH-USDT-SWAP", "details": [{"sz": "10"}]},
+                    {"instId": "BTC-USDT-SWAP", "details": [{"sz": "5"}, {"sz": "8"}]},
+                ],
+            }
+        )
+        self.assertTrue(app.parse_okx_message(msg_liq, now, perp_dq, liq_dq))
+        self.assertEqual(len(liq_dq), 2)
+
+        # Failover in interest(): first call (Binance) raises, second call (OKX) succeeds
+        okx_body = json.dumps(
+            {"data": [{"oiCcy": "32123.45", "ts": str(int(now * 1000))}]}
+        ).encode("utf-8")
+
+        class _Resp(_io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        calls = []
+
+        def fake_urlopen(req, timeout=5):
+            url = getattr(req, "full_url", req)
+            calls.append(url)
+            if "fapi.binance.com" in url:
+                raise TimeoutError("timed out")
+            return _Resp(okx_body)
+
+        with patch.object(app, "clock", return_value=now):
+            with patch.object(app.urllib.request, "urlopen", side_effect=fake_urlopen):
+                src, val = app.interest()
+        self.assertEqual(src, "OKX")
+        self.assertAlmostEqual(val, 32123.45)
+        self.assertEqual(len(calls), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
