@@ -131,10 +131,31 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
 #toast-banner{max-width:min(380px,calc(100vw - 40px))}
 .grid>*{min-width:0}
 @media(max-width:770px){.grid{grid-template-columns:minmax(0,1fr)}.switchrow{gap:10px}.modes{width:100%}.modes button{flex:1;padding:10px 4px;font-size:13px}.switchrow small{font-size:12px}.row{flex-wrap:wrap}#moves{grid-template-columns:repeat(3,minmax(0,1fr))}#moves strong{font-size:14px}#history-card .controls{gap:5px}.btn{padding:8px 9px}#price{font-size:33px}#time{font-size:13px}.line{overflow-wrap:anywhere}}
+#dashboard:not(.pro) #alert-summary-card{border:0;background:none;padding:0}
+#dashboard:not(.pro) .overview{align-items:stretch;gap:16px}
+#dashboard:not(.pro) .overview aside{display:flex;flex-direction:column;justify-content:center;padding:20px;background:#101f2e;border-radius:16px}
+#dashboard:not(.pro) #kpi-status{font-size:20px}
+#verdict-card{--accent:#87caff;border-radius:16px;background:linear-gradient(115deg,#142f46,#102130);border:1px solid #305472;border-left:5px solid var(--accent);padding:23px 26px}
+#verdict-card[data-tone="1"],#verdict-card[data-tone="paused"]{--accent:#ffcf75}
+#verdict-card[data-tone="2"]{--accent:#ffab67}
+#verdict-card[data-tone="3"]{--accent:#ff9199;background:#321f2a}
+#verdict-card h2{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:#d2e4f1}
+#verdict-state{letter-spacing:.6px;color:var(--accent);background:#07152088;padding:6px 10px;border-radius:6px}
+#verdict-title{font-size:clamp(22px,2.4vw,31px);font-weight:650;letter-spacing:-.5px;line-height:1.2;margin:14px 0 10px}
+#verdict-card p{font-size:16px;line-height:1.48;margin:0;color:#e1ecf6}
+#verdict-card #verdict-reason{border-top:1px solid #ffffff24;padding-top:12px;margin-top:14px;color:#bbd7ec;font-size:15px}
+#verdict-support:not(:empty){display:block;color:#ffcf75;margin-top:8px}
+#dashboard:not(.pro) #level-help{margin:8px 0 -8px;border:none}
+#dashboard:not(.pro) #more-markets,#dashboard:not(.pro) #more-events{padding:4px 18px}
+#dashboard:not(.pro) #more-markets>details,#dashboard:not(.pro) #more-events>details{border:none}
+#dashboard:not(.pro) #more-markets>details[open],#dashboard:not(.pro) #more-events>details[open]{padding-bottom:12px}
+#dashboard.pro #alert-summary-card{background:#101f2e}
+#dashboard.pro #headline{font-size:22px}
+@media(max-width:820px){#verdict-card{padding:16px}#dashboard:not(.pro) .overview aside{padding:14px}#dashboard:not(.pro) .overview{gap:10px}}
 </style>
 <main id="dashboard">
 <header>
-  <div class="brand"><b>₿</b> BTC Expansion Radar <small>V2.3</small></div>
+  <div class="brand"><b>₿</b> BTC Expansion Radar <small>V2.4</small></div>
   <div class="row"><small id="time"></small><span id="health" class="warn">CONNECTING</span></div>
 </header>
 <div class="switchrow">
@@ -145,11 +166,18 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
   <small class="simple">Plain English · Malaysia / Singapore time (UTC+8)</small>
   <small class="expert">Live metrics · Browser session · UTC+8</small>
 </div>
-<div id="warning" hidden></div>
+<div id="warning" class="expert" hidden></div>
 <div class="grid">
   <section class="full" id="alert-summary-card">
     <div class="overview">
-      <div>
+      <div id="verdict-card" class="simple">
+        <h2>Bitcoin verdict <span id="verdict-state" role="status">Connecting</span></h2>
+        <div id="verdict-title">Waiting for live prices</div>
+        <p id="verdict-meaning">The first summary will appear when trades arrive.</p>
+        <p id="verdict-reason">The radar checks for fast price moves in either direction.</p>
+        <small id="verdict-support"></small>
+      </div>
+      <div class="expert">
         <h2>Market status <span id="state-tag">Connecting</span></h2>
         <div id="headline">Waiting for Bitcoin trades</div>
         <p id="why">The first reading will appear when the price feed connects.</p>
@@ -165,11 +193,10 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
         <div id="test-msg" role="status"></div>
       </aside>
     </div>
-    <div class="checkhead"><h2>Early warning checks</h2><small id="check-help">Waiting for price and trading activity.</small></div>
+    <div class="expert"><div class="checkhead"><h2>Early warning checks</h2><small id="check-help">Waiting for price and trading activity.</small></div>
     <div id="checks"></div>
-    <small class="simple help">An early warning needs a price move, matching pressure and high activity for three consecutive checks. Available exchange data must agree. The bars show progress toward each target, not the odds of a future move.</small>
-    <div id="venue-note">Waiting for Coinbase and futures data…</div>
-    <details>
+    <div id="venue-note">Waiting for Coinbase and futures data…</div></div>
+    <details class="simple" id="level-help">
       <summary>What do the alert levels mean?</summary>
       <div class="guide">
         <div><strong>Watching</strong> No new alert. The radar is checking each second.</div>
@@ -201,16 +228,15 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
       <div class="split"><strong class="up" id="buy-label">Buying —</strong><strong class="down" id="sell-label">Selling —</strong></div>
       <div class="pressure" aria-hidden="true"><span id="buy-part"></span><span id="sell-part"></span></div>
       <p id="flow-note"></p>
-      <div id="plain-activity"></div>
-      <small class="help">Activity compares the last 30 seconds with the previous 2–5 minutes. Higher activity means more trades or more Bitcoin changing hands.</small>
+      <details><summary>How busy is trading?</summary><div id="plain-activity"></div>
+      <small class="help">Activity compares the last 30 seconds with the previous 2–5 minutes. Higher activity means more trades or more Bitcoin changing hands.</small></details>
     </div>
     <div class="expert"><h2>Activity · last 30 seconds</h2>
     <div id="metrics"></div>
     <small id="summary"></small></div>
   </section>
-  <section>
-    <div class="simple">
-      <h2>Other market signals</h2>
+  <section id="more-markets">
+    <details class="simple"><summary>What are other markets showing?</summary>
       <p id="context-note">Waiting for market data.</p>
       <div id="plain-feeds"></div>
       <details><summary>What do these signals mean?</summary>
@@ -221,11 +247,11 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
           <div><strong>Open positions</strong> The change in outstanding futures contracts, also called open interest. Two readings from the same source are needed.</div>
         </div>
       </details>
-    </div>
+    </details>
     <div class="expert"><h2>Connections &amp; context</h2><div id="feeds"></div></div>
   </section>
-  <section>
-    <div class="simple"><h2>Latest alerts in this tab</h2><div id="simple-events">No alerts since this tab opened.</div><p id="data-note"></p></div>
+  <section id="more-events">
+    <details class="simple"><summary>Recent alerts and monitoring time</summary><div id="simple-events">No alerts since this tab opened.</div><p id="data-note"></p></details>
     <div class="expert"><h2>Recent events · SGT</h2><div id="events"></div></div>
   </section>
   <section class="full" id="history-card">
@@ -717,9 +743,87 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
       'Neither price target has been reached. The radar checks for moves in both directions every second.');
   }
 
+  // Describe only observed detector states. A signal and a delivered alarm are distinct.
+  function renderVerdict(d, g) {
+    const phase = d.phase || '';
+    let title = g.title, meaning = g.note, status = g.state, next = '';
+    const p = d.pressure, a = g.a, m = g.m;
+    const describeMove = n => Math.abs(n) < .005 ? 'was nearly flat' :
+      (n > 0 ? 'rose ' : 'fell ') + Math.abs(n).toFixed(2) + '%';
+    const windowText = w => String(w) === '300' ? '5 minutes' : w + ' seconds';
+    const limited = aux.coin === 'Unavailable' || aux.perp === 'Unavailable';
+    if (d.health === 'OFFLINE') {
+      status = 'Paused';
+      title = 'No current price available';
+      meaning = 'The price feed stopped updating. The radar cannot check for new moves.';
+      next = 'Check your connection if the price does not return.';
+    } else if (g.level > 0) {
+      const w = d.trigger_window;
+      const down = phase.endsWith('DOWN');
+      status = ['','Early warning','Expansion','Shock'][g.level];
+      title = ['','Bitcoin is starting to move ', 'Bitcoin is moving quickly ', 'Bitcoin just moved sharply '][g.level] + (down ? 'down' : 'up');
+      const support = {'CB+FUT':'Coinbase and futures agree.',CB:'Coinbase supported this move.',FUT:'Futures supported this move.','Spot only':'Only the Binance spot price supported this signal.'};
+      meaning = 'Bitcoin ' + describeMove(d.moves[w]) + ' in ' + windowText(w) + '. ' + (support[d.venue_confirm] || '');
+      next = d.event ? 'New alert recorded. This move could still reverse.' : 'The signal is still active. No new alarm on this check.';
+    } else if (phase.startsWith('Filtered')) {
+      status = 'No new alert';
+      title = 'Other markets did not confirm the move';
+      meaning = 'Bitcoin moved far enough on Binance, but the available exchange checks did not agree.';
+      next = 'The radar will check again as new trades arrive.';
+    } else if (phase === 'Checking movement') {
+      title = 'A fast move is developing';
+      meaning = 'The latest trades meet the conditions. The radar is checking whether the direction holds.';
+      next = 'Three checks in a row are needed before a regular alert.';
+    } else if (phase === 'Monitoring previous move') {
+      title = 'The last move is still being monitored';
+      meaning = 'There is no new alert. The radar is checking if the earlier move is easing.';
+      next = 'See the last alert below for the original direction and time.';
+    } else if (phase === 'Activity easing') {
+      title = 'The previous move has slowed';
+      meaning = 'Trading has quieted enough to end the previous signal. The price could still move either way.';
+      next = 'Monitoring continues in both directions.';
+    } else if (d.health !== 'LIVE' || p == null || a == null || m == null) {
+      status = 'Gathering data';
+      title = 'Waiting for enough trades';
+      meaning = 'The radar needs more data to compare price, buying and selling.';
+      next = 'Leave this tab open. The summary updates automatically.';
+    } else {
+      status = 'No new alert';
+      const strong = g.pressure >= CFG.dominance_percent;
+      const active = g.activity >= CFG.activity_multiple;
+      const moved = Math.abs(a) >= g.t30 || Math.abs(m) >= g.t90;
+      const buyers = p >= 50, side = buyers ? 'Buyers' : 'Sellers';
+      const flow = strong ? side + ' initiated ' + g.pressure.toFixed(1) + '% of trading volume.' : 'Neither buyers nor sellers dominated trading.';
+      const aligned = (buyers ? 1 : -1) * a > 0 &&
+        ((buyers ? 1 : -1) * a >= g.t30 || (buyers ? 1 : -1) * m >= g.t90);
+      if (!moved) {
+        title = strong ? side + ' are active, but the price move is small' :
+          active ? 'Trading is busy, but the price move is small' : 'No rapid price move detected';
+        meaning = 'Bitcoin ' + describeMove(a) + ' in 30 seconds. ' + flow;
+        next = 'Neither the 30-second nor the 90-second price change was large enough for an early warning.';
+      } else {
+        const w = Math.abs(a) >= g.t30 ? '30' : '90';
+        title = !strong ? 'The move lacks strong buying or selling' : !aligned ?
+          'Price and trading pressure disagree' : active ? 'The radar is checking the move' : 'Trading activity is too low for an early warning';
+        meaning = 'Bitcoin ' + describeMove(d.moves[w]) + ' in ' + windowText(w) + '. ' + flow;
+        next = !strong ? 'An early warning needs at least ' + CFG.dominance_percent + '% of volume from one side.' :
+          !aligned ? 'A rise needs buying pressure. A fall needs selling pressure.' :
+          active ? 'The radar is checking direction and exchange support.' : g.activity == null ? 'Waiting for an activity baseline.' :
+          'Activity is ' + g.activity.toFixed(2) + ' times the recent average. An early warning needs ' + CFG.activity_multiple + ' times the average.';
+      }
+    }
+    put('verdict-state', status);
+    el('verdict-card').dataset.tone = d.health === 'OFFLINE' ? 'paused' : String(g.level);
+    put('verdict-title', title);
+    put('verdict-meaning', meaning);
+    put('verdict-reason', next);
+    put('verdict-support', d.health === 'LIVE' && limited ? 'Some exchange data is missing. Alerts can still use the remaining feeds.' : '');
+  }
+
   function renderGuide(d) {
     if (!d) return;
     const g = explain(d);
+    renderVerdict(d, g);
     put('state-tag', g.state);
     el('state-tag').dataset.level = String(g.level);
     put('headline', g.title);
@@ -795,7 +899,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
       return Math.max(0, CFG.cooldown_minutes * 60 - Math.max(0, nowSec - entry[1]));
     };
     const timer = key => rem(key) ? fmtCd(rem(key)) : 'ready';
-    put('kpi-cd', !professional && !rem('1') && !rem('-1') ? 'No repeat alerts are muted.' :
+    put('kpi-cd', !professional && !rem('1') && !rem('-1') ? (audioArmed ? 'Sound enabled for this tab.' : 'Click Arm Sound to hear new alerts.') :
       'Repeat alerts · Up ' + timer('1') + ' · Down ' + timer('-1'));
 
     let rows = alertHistory;
@@ -1372,7 +1476,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
       return entry ? Math.max(0, CFG.cooldown_minutes * 60 - Math.max(0, nowSec - entry[1])) : 0;
     };
     const linesOut = [
-      `=== BTC EXPANSION RADAR V2.3 · AI DATA PACKET ===`,
+      `=== BTC EXPANSION RADAR V2.4 · AI DATA PACKET ===`,
       `Timestamp: ${fmtSGT(nowSec, true)} SGT | Source: Browser Viewer (GitHub Pages)`,
       `Health: ${d.health || 'n/a'} | Phase: ${d.phase || 'n/a'} | Spot History: ${Math.min(3600, Math.max(0, (d.seconds || 1) - 1))}s`,
       ``,
