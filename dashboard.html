@@ -1,0 +1,318 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTC Expansion Radar</title>
+<style>
+*{box-sizing:border-box}
+body{background:#08121d;color:#f5f8fc;font:16px 'Segoe UI',Arial,sans-serif;margin:0;font-variant-numeric:tabular-nums}
+main{max-width:1120px;margin:auto;padding:26px}
+header,.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header{margin-bottom:24px;font-size:21px;font-weight:650}
+b{color:#ffbf57}
+small,h2{color:#a8bfd2;font-size:14px;font-weight:500}
+h2{margin:0 0 16px;text-transform:uppercase;letter-spacing:1.4px}
+section{background:#101f2e;border:1px solid #263a4c;border-radius:16px;padding:22px;min-width:0}
+.grid{display:grid;grid-template-columns:1.45fr 1fr;gap:16px}
+.full{grid-column:1 / -1}
+h1{font-size:clamp(32px,5vw,50px);margin:6px 0}
+#phase{font-size:23px;font-weight:bold}
+#health{font-size:14px;border:1px solid;padding:6px 11px;border-radius:8px}
+svg{width:100%;height:142px;margin:12px 0}
+.up{color:#55e1bb}.down{color:#ff8c93}.warn{color:#ffd078}.muted{color:#8fa6ba}
+.line{padding:11px 0;border-top:1px solid #293c4c}
+.line strong{font-size:17px}
+#moves div{display:grid;gap:6px}
+#events div{line-height:1.5;white-space:pre-line}
+footer{margin:18px 0;color:#a8bfd2;font-size:14px}
+#warning{background:#563814;color:#ffe1a3;padding:12px;border-radius:10px;margin-bottom:16px}
+.summary-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.summary-head h2{margin:0}
+.controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.btn{background:#16293d;color:#d8e6f3;border:1px solid #2e4860;border-radius:8px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{background:#1e364f;border-color:#456888}
+.btn.active{background:#234463;border-color:#ffbf57;color:#ffbf57}
+.btn.test-btn{border-color:#55e1bb;color:#55e1bb}
+.btn.test-btn:hover{background:#153637}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.kpi{background:#0b1724;border:1px solid #213548;border-radius:12px;padding:14px}
+.kpi small{display:block;margin-bottom:6px;text-transform:uppercase;letter-spacing:.8px;font-size:12px}
+.kpi strong{font-size:22px;display:block;margin-bottom:4px}
+.kpi span{font-size:13px;color:#a8bfd2}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:#8fa6ba;font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.8px;padding:8px 10px;border-bottom:1px solid #263a4c}
+td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-space:nowrap}
+.badge{display:inline-block;padding:3px 8px;border-radius:6px;font-size:12px;font-weight:600;letter-spacing:.4px}
+.lvl-3{background:#4d1c24;color:#ff9aa2;border:1px solid #7d2e3a}
+.lvl-2{background:#4b3315;color:#ffd078;border:1px solid #7a5220}
+.lvl-1{background:#1c3b4a;color:#82d8ff;border:1px solid #2c5b72}
+.lvl-0{background:#1a2936;color:#9eb3c6;border:1px solid #2a3e50}
+.empty{padding:18px 8px;color:#9bb2c7;font-size:14px}
+#test-msg{font-size:13px;color:#55e1bb}
+@media(max-width:860px){.kpis{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:770px){.grid{grid-template-columns:1fr}main{padding:12px}section{padding:16px}.kpis{grid-template-columns:1fr}}
+</style><main>
+<header><div><b>&#8383;</b> &nbsp; BTC Expansion Radar</div><div class="row"><small id="time"></small><span id="health">CONNECTING</span></div></header>
+<div id="warning" hidden></div>
+<div class="grid">
+<section><h2>BTC / USDT &nbsp; &middot; &nbsp; Binance Spot</h2><h1 id="price">&mdash;</h1><div id="phase">Waiting for data</div>
+<svg viewBox="0 0 560 145" preserveAspectRatio="none"><defs><linearGradient id="fill" x2="0" y2="1"><stop id="tint" stop-color="#55e1bb" stop-opacity=".24"/><stop offset="1" stop-opacity="0"/></linearGradient></defs><path stroke="#26394a" d="M0 35H560M0 72H560M0 110H560"/><path id="area" fill="url(#fill)"/><path id="chart" fill="none" stroke-width="3"/></svg>
+<div class="row" id="moves"></div></section>
+<section><h2>Activity &middot; last 30 seconds</h2><div id="metrics"></div><small id="summary"></small></section>
+<section><h2>Recent events &middot; MYT</h2><div id="events"></div></section>
+<section><h2>Connections &amp; context</h2><div id="feeds"></div></section>
+<section class="full" id="alert-summary-card">
+  <div class="summary-head">
+    <div><h2>Alert Summary &middot; Persistent History</h2><small id="cfg-line"></small></div>
+    <div class="controls">
+      <button class="btn active" data-filter="all">All</button>
+      <button class="btn" data-filter="alarms">Alarms Only</button>
+      <button class="btn" data-filter="24h">24h</button>
+      <button class="btn" data-filter="7d">7d</button>
+      <a class="btn" href="/alerts.csv">Export CSV</a>
+      <button class="btn test-btn" id="test-alarm-btn">Test Alarm</button>
+      <span id="test-msg"></span>
+    </div>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><small>Alerts (24h)</small><strong id="kpi-24h">0</strong><span id="kpi-24h-sub">E:0 &middot; X:0 &middot; S:0</span></div>
+    <div class="kpi"><small>Alerts (7d)</small><strong id="kpi-7d">0</strong><span id="kpi-7d-sub">&Delta; 0 UP / 0 DOWN</span></div>
+    <div class="kpi"><small>Last Alert</small><strong id="kpi-last">None yet</strong><span id="kpi-last-sub">Waiting for signal</span></div>
+    <div class="kpi"><small>Alarm Status</small><strong id="kpi-status">Checking</strong><span id="kpi-cd">Armed</span></div>
+  </div>
+  <div class="table-wrap" id="history-wrap"></div>
+</section>
+</div>
+<footer>Independent BTC Smoke Alarm &nbsp; / &nbsp; Read-only public Binance Spot &amp; context feeds &nbsp; / &nbsp; Chart shows up to five minutes.</footer></main>
+<script>
+const el = id => document.getElementById(id), put = (id, s) => el(id).textContent = s;
+let activeFilter = 'all', latestData = null;
+
+function lines(id, rows) {
+  el(id).replaceChildren();
+  for (let [k, v] of rows) {
+    let r = document.createElement('div'), a = document.createElement('span'), b = document.createElement('strong');
+    r.className = 'row line';
+    a.textContent = k;
+    b.textContent = v ?? '\u2014';
+    if (/OFF|failed|Unavailable|Issue/.test(String(v))) b.className = 'warn';
+    r.append(a, b);
+    el(id).append(r);
+  }
+}
+
+function fmtAge(ts) {
+  if (!ts) return '';
+  let s = Math.max(0, Math.floor(Date.now() / 1000 - ts));
+  if (s < 60) return s + 's ago';
+  if (s < 3600) return Math.floor(s / 60) + 'm ago';
+  if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+  return Math.floor(s / 86400) + 'd ago';
+}
+
+function fmtCd(sec) {
+  if (!sec || sec <= 0) return 'Armed';
+  let m = Math.ceil(sec / 60);
+  return m + 'm cooldown';
+}
+
+function renderSummary(d) {
+  let s = d.alert_summary || {}, a = d.aux || {};
+  let cs = s.config_summary || {};
+  if (cs.early_30s != null) {
+    put('cfg-line', `Early ${cs.early_30s}%/30s \u00b7 Exp ${cs.expansion_90s}%/90s \u00b7 Shock ${cs.shock_30s}%/30s \u00b7 Flow \u2265${cs.dominance_percent}% & ${cs.activity_multiple}x \u00b7 Cooldown ${cs.cooldown_minutes}m`);
+  }
+  let lv = s.by_level_24h || {};
+  put('kpi-24h', String(s.count_24h ?? 0));
+  put('kpi-24h-sub', `Early ${lv['1'] || 0} \u00b7 Exp ${lv['2'] || 0} \u00b7 Shock ${lv['3'] || 0}`);
+  put('kpi-7d', String(s.count_7d ?? 0));
+  put('kpi-7d-sub', `\u25b2 ${s.up_7d || 0} UP \u00b7 \u25bc ${s.down_7d || 0} DOWN`);
+
+  let last = s.last_alert;
+  if (last) {
+    put('kpi-last', `${last.label} ${last.dir}`);
+    el('kpi-last').className = last.side > 0 ? 'up' : 'down';
+    put('kpi-last-sub', `$${Number(last.price).toLocaleString('en-US',{maximumFractionDigits:2})} \u00b7 ${fmtAge(last.ts)}`);
+  } else {
+    put('kpi-last', 'None yet');
+    el('kpi-last').className = 'muted';
+    put('kpi-last-sub', 'No alarms triggered');
+  }
+
+  let winState = a.windows || 'Checking';
+  put('kpi-status', winState);
+  el('kpi-status').className = /OFF|Issue/.test(winState) ? 'warn' : 'up';
+  let cd = s.cooldowns || {};
+  put('kpi-cd', `UP: ${fmtCd(cd.up_remaining_s)} \u00b7 DN: ${fmtCd(cd.down_remaining_s)}`);
+
+  let rows = s.recent_alerts || [];
+  let nowSec = Math.floor(Date.now() / 1000);
+  if (activeFilter === 'alarms') rows = rows.filter(r => r.level > 0);
+  else if (activeFilter === '24h') rows = rows.filter(r => r.level > 0 && (d.demo || nowSec - r.ts <= 86400));
+  else if (activeFilter === '7d') rows = rows.filter(r => r.level > 0 && (d.demo || nowSec - r.ts <= 7 * 86400));
+
+  let wrap = el('history-wrap');
+  wrap.replaceChildren();
+  if (!rows.length) {
+    let empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.textContent = 'No real alerts recorded yet. Use Test Alarm to verify sound & popup.';
+    wrap.append(empty);
+    return;
+  }
+
+  let tbl = document.createElement('table');
+  let thead = document.createElement('thead');
+  let hr = document.createElement('tr');
+  for (let h of ['Time (MYT)', 'Level', 'Dir', 'Price', 'Move', 'Flow / Vol', 'Coinbase', 'Delivery']) {
+    let th = document.createElement('th');
+    th.textContent = h;
+    hr.append(th);
+  }
+  thead.append(hr);
+  tbl.append(thead);
+
+  let tbody = document.createElement('tbody');
+  for (let r of rows) {
+    let tr = document.createElement('tr');
+    let tdTime = document.createElement('td');
+    tdTime.textContent = r.time_myt || '\u2014';
+
+    let tdLvl = document.createElement('td');
+    let badge = document.createElement('span');
+    badge.className = 'badge lvl-' + r.level;
+    badge.textContent = r.label;
+    tdLvl.append(badge);
+
+    let tdDir = document.createElement('td');
+    tdDir.className = r.side > 0 ? 'up' : 'down';
+    tdDir.textContent = r.level === 0 ? 'COOL' : (r.side > 0 ? '\u25b2 UP' : '\u25bc DOWN');
+
+    let tdPrice = document.createElement('td');
+    tdPrice.textContent = r.price != null ? Number(r.price).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}) : '\u2014';
+
+    let tdMove = document.createElement('td');
+    tdMove.className = r.move_pct == null ? 'muted' : (r.move_pct >= 0 ? 'up' : 'down');
+    tdMove.textContent = r.move_pct != null ? `${r.move_pct > 0 ? '+' : ''}${Number(r.move_pct).toFixed(2)}% (${r.move_window}s)` : '\u2014';
+
+    let tdFlow = document.createElement('td');
+    let fParts = [];
+    if (r.pressure != null) fParts.push(Math.round(Math.max(r.pressure, 100 - r.pressure)) + '%');
+    if (r.volume_mult != null) fParts.push(Number(r.volume_mult).toFixed(1) + 'x');
+    tdFlow.textContent = fParts.length ? fParts.join(' / ') : '\u2014';
+
+    let tdCb = document.createElement('td');
+    tdCb.textContent = r.coinbase_30s || '\u2014';
+
+    let tdDel = document.createElement('td');
+    tdDel.className = 'muted';
+    tdDel.textContent = `Win:${r.win_status || '\u2014'} \u00b7 TG:${r.tg_status || 'OFF'}`;
+
+    tr.append(tdTime, tdLvl, tdDir, tdPrice, tdMove, tdFlow, tdCb, tdDel);
+    tbody.append(tr);
+  }
+  tbl.append(tbody);
+  wrap.append(tbl);
+}
+
+function render(d) {
+  latestData = d;
+  let a = d.aux || {}, w = d.demo
+    ? 'DEMO   /   Simulated prices \u00b7 accelerated playback \u00b7 no messages sent'
+    : d.health === 'OFFLINE'
+      ? 'Monitoring paused. Check connection and Windows clock.'
+      : d.health === 'WARMING UP'
+        ? 'Collecting trades \u00b7 ' + Math.max(0, 150 - (d.seconds || 0)) + ' seconds until full monitoring'
+        : '';
+  el('warning').hidden = !w;
+  put('warning', w);
+  put('time', (d.time || '\u2014') + ' MYT');
+  put('health', d.health);
+  el('health').className = d.health === 'LIVE' ? 'up' : 'warn';
+  put('price', d.price ? d.price.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}) : '\u2014');
+  put('phase', d.phase || 'Waiting');
+  el('phase').className = (d.phase || '').includes('DOWN') ? 'down' : (d.phase || '').includes('UP') ? 'up' : 'warn';
+
+  let p = d.chart || [], min = Math.min(...p), max = Math.max(...p), color = p.at(-1) >= p[0] ? '#55e1bb' : '#ff8c93';
+  let path = p.map((v, i) => (i ? 'L' : 'M') + (560 * i / Math.max(1, p.length - 1)) + ' ' + (135 - 125 * (v - min) / (max - min || 1))).join(' ');
+  el('chart').setAttribute('d', path);
+  el('chart').setAttribute('stroke', color);
+  el('tint').setAttribute('stop-color', color);
+  el('area').setAttribute('d', path ? path + 'L560 145H0Z' : '');
+
+  el('moves').replaceChildren();
+  for (let [k, s] of [[30,'30 sec'],[90,'90 sec'],[300,'5 min'],[900,'15 min'],[3600,'1 hour']]) {
+    let v = d.moves?.[k], r = document.createElement('div');
+    let sm = document.createElement('small'), st = document.createElement('strong');
+    sm.textContent = s;
+    st.className = v == null ? '' : v < 0 ? 'down' : 'up';
+    st.textContent = v == null ? '\u2014' : (v > 0 ? '+' : '') + v.toFixed(2) + '%';
+    r.append(sm, st);
+    el('moves').append(r);
+  }
+
+  let mul = x => x == null ? '\u2014' : x.toFixed(1) + '\u00d7';
+  lines('metrics', [
+    ['Trade speed', mul(d.speed)],
+    ['Aggressive buying', d.pressure == null ? '\u2014' : d.pressure.toFixed(0) + '%'],
+    ['Spot volume', mul(d.volume)],
+    ['Coinbase change', a.coin],
+    ['Futures net flow', a.perp],
+    ['Liquidation reports', a.liq],
+  ]);
+  put('summary', d.pressure == null ? 'Waiting for a baseline.' : d.pressure >= 65 ? 'Buyers dominate recent spot volume.' : d.pressure <= 35 ? 'Sellers dominate recent spot volume.' : 'No strong imbalance in spot volume.');
+  lines('feeds', [
+    ['Windows Alarm', a.windows],
+    ['Telegram', a.telegram],
+    ['Open interest \u00b7 1 min', a.oi],
+    ['Spot history', Math.min(3600, Math.max(0, (d.seconds || 1) - 1)) + ' sec'],
+  ]);
+
+  el('events').replaceChildren();
+  if (!d.events || !d.events.length) {
+    put('events', 'No alerts this session.');
+  } else {
+    for (let [t, msg] of d.events.slice(0, 3)) {
+      let r = document.createElement('div');
+      r.className = 'line';
+      r.textContent = t + '   ' + msg;
+      el('events').append(r);
+    }
+  }
+  renderSummary(d);
+}
+
+document.querySelectorAll('[data-filter]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    activeFilter = btn.dataset.filter;
+    document.querySelectorAll('[data-filter]').forEach(b => b.classList.toggle('active', b === btn));
+    if (latestData) renderSummary(latestData);
+  });
+});
+
+el('test-alarm-btn').addEventListener('click', async () => {
+  let btn = el('test-alarm-btn'), msg = el('test-msg');
+  btn.disabled = true;
+  msg.textContent = 'Triggering...';
+  try {
+    let resp = await fetch('/test-alert', { method: 'POST', headers: { 'X-Radar-Test': '1' } });
+    let out = await resp.json();
+    let del = out.delivery || {};
+    msg.textContent = `Test sent (Toast:${del.toast} \u00b7 Sound:${del.sound})`;
+  } catch {
+    msg.textContent = 'Test failed (radar offline?)';
+  } finally {
+    btn.disabled = false;
+    setTimeout(() => { if (msg.textContent.startsWith('Test')) msg.textContent = ''; }, 6000);
+  }
+});
+
+async function tick() {
+  try {
+    let d = await (await fetch('/status', { signal: AbortSignal.timeout(2500) })).json();
+    if (d.health) render(d);
+  } catch {
+    render({ health: 'OFFLINE', phase: 'Dashboard disconnected', events: [], time: '\u2014', alert_summary: latestData?.alert_summary || {} });
+  }
+  setTimeout(tick, 1500);
+}
+tick();
+</script></html>

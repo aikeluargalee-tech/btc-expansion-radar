@@ -1,0 +1,27 @@
+# BTC Expansion Radar — Smoke Alarm Configuration
+# Calibrated against Binance BTCUSDT aggTrades (2026-12-09, 2026-12-10, 2026-12-13)
+# Price move thresholds are in percentage points (0.28 means 0.28%).
+
+early_30s = 0.28
+early_90s = 0.45
+expansion_90s = 0.68
+expansion_5m = 1.10
+shock_30s = 0.85
+shock_90s = 1.35
+
+activity_multiple = 2.5
+dominance_percent = 68
+cooldown_minutes = 15
+
+# Alert delivery (Windows desktop + optional Telegram)
+windows_toast = true
+windows_sound = true
+early_sound = true
+
+# Optional quiet hours in MYT (UTC+8): suppresses Level 1 Early sound while keeping Expansion/Shock audible
+quiet_hours_enabled = false
+quiet_start_myt = 23
+quiet_end_myt = 7
+
+# Do not pop open a browser tab automatically on silent background startup
+open_dashboard = false

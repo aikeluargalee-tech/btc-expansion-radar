@@ -1,0 +1,44 @@
+BTC Expansion Radar 1.0 experimental | No trading or exchange account access
+
+Each second, compare the last spot price with trailing prices. A first warning
+needs 0.18% in 30s or 0.32% in 90s, matching 30s direction, >=65% taker
+volume on that side and 2x aggregate trade count OR BTC volume relative to
+the preceding 120-300 seconds. Expansion needs the same flow and direction,
+with 0.55% in 90s or 0.90% in 5 min, without the activity multiple.
+Ordinary warnings require three consecutive directional evaluations.
+Shock needs only 0.65% in 30s or 1.15% in 90s. These are trial values.
+A new warning can skip lower stages. Same-side repeats are suppressed for
+15 minutes and during continuing events. Higher severity can override.
+Fading requires 120 quiet seconds and a small 30s move. It is not a reversal.
+Settings apply on restart. Keep a backup before editing.
+
+Spot trades use Binance public aggTrade receipt times. Trade gaps, stale
+data and sleep reset history. No old signals are sent on reconnection.
+The app rebuilds from fresh trades instead of filling gaps with candles.
+Binance USD-M futures net volume, liquidation reports, open interest and
+Coinbase BTC-USD changes are optional context. Liquidation reports are partial.
+A spot outage lasting 60 seconds requests a notification if Telegram works.
+The sender retries twice within a 30s queue lifetime. Network timeouts can
+cause lost or duplicate messages. No external watchdog monitors the PC.
+The launcher retries crashes twice. A failed disk write can stop monitoring.
+Do not rely on the app as your sole alarm. No live performance claims.
+
+Local data in %LOCALAPPDATA%\BTCExpansionRadarV1 includes radar.db (about
+7 days of one-second rows, current cooldown state), rotating radar.log and
+bot.dat (Windows user protected token and chat ID). One bot per Windows user.
+Use a dedicated bot. Pairing consumes pending updates. For removal disable
+autostart, stop Radar, revoke token via BotFather and remove both folders.
+Live UI is loopback only, port 18742. Demo uses 18743. Other local users
+may be able to view it. No settings or secrets are served by the dashboard.
+
+REPLAY.bat uses the local database. Alternatively drag a single Binance Spot
+BTCUSDT daily aggTrades ZIP or CSV onto REPLAY.bat. Use only trusted files.
+Format: aggregate ID, price, quantity, first ID, last ID, epoch ms or us,
+buyer maker flag, optional best match. Use ascending contiguous IDs.
+Replay uses exchange seconds for archives and receipt seconds for local rows.
+Gaps reset rolling history. Export overwrites Replay-results.csv. Positive
+numbers mean movement in the alert direction. This is a diagnostic only,
+not a simulation of fills, profit or actual delivery latency.
+
+Public data archive: https://data.binance.vision/?prefix=data/spot/daily/aggTrades/BTCUSDT/
+Python: https://www.python.org/downloads/windows/

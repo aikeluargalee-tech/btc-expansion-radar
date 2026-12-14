@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.db
+*.db-wal
+*.db-shm
+*.log
+*.pid
+bot.dat
+Replay-results.csv
+*.zip
+.env
+sounds/
+calibration_cache/
