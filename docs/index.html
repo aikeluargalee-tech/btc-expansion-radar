@@ -1,5 +1,6 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>BTC Expansion Radar · Live Browser Viewer</title>
+<title>BTC Trading Companion · Bitcoin Expansion Radar</title>
+<meta name="description" content="Follow live Bitcoin price moves, buying pressure and recent highs and lows with plain-English explanations and browser alerts.">
 <style>
 *{box-sizing:border-box}
 body{background:#08121d;color:#f5f8fc;font:16px 'Segoe UI',Arial,sans-serif;margin:0;font-variant-numeric:tabular-nums}
@@ -152,10 +153,33 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
 #dashboard.pro #alert-summary-card{background:#101f2e}
 #dashboard.pro #headline{font-size:22px}
 @media(max-width:820px){#verdict-card{padding:16px}#dashboard:not(.pro) .overview aside{padding:14px}#dashboard:not(.pro) .overview{gap:10px}}
+
+#companion{background:linear-gradient(120deg,#102735,#0f1e2b);border-color:#315060}
+#companion h2{margin:0;color:#9eead7;font-size:14px;font-weight:650}
+.horizons{display:flex;gap:3px;padding:3px;border:1px solid #315060;border-radius:12px;background:#091925}
+.horizons button{font:inherit;font-size:13px;font-weight:600;color:#bad0dc;padding:8px 14px;background:transparent;cursor:pointer;border:none;border-radius:8px}
+.horizons [aria-pressed=true]{background:#b0eadc;color:#102831}
+.reading{display:grid;grid-template-columns:1.05fr 1fr;gap:32px;align-items:center;margin:18px 0}
+#outlook{font-size:clamp(20px,2vw,26px);line-height:1.2;letter-spacing:-.4px}
+#pace,#evidence{font-size:14px;color:#c2d5e2;margin-top:7px;line-height:1.5}
+#range-wrap{font-size:13px;font-variant-numeric:tabular-nums;color:#c4d9e5}
+#now-price{font-size:16px;color:#fff}
+.range-line{height:6px;margin:15px 6px 12px;background:#354856;position:relative;border-radius:5px}
+#band{position:absolute;height:100%;border-radius:6px;background:linear-gradient(90deg,#81bafa,#68e2c4)}
+#marker{position:absolute;top:50%;width:14px;height:14px;border-radius:50%;background:white;box-shadow:0 0 0 3px #142736;transform:translate(-50%,-50%)}
+.playbook{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.playbook>div{background:#0b1926;border-radius:12px;padding:15px}
+.playbook h3{font-size:14px;color:#88e1cd;margin:0 0 6px}
+.playbook>div:nth-child(2) h3{color:#a8d1ff}
+.playbook>div:last-child h3{color:#ffd082}
+.playbook p{margin:0;font-size:15px;color:#e0eaf3;line-height:1.48}
+#evidence{display:block;margin:0 0 12px}
+.disclaimer{display:block;color:#aec1d2;font-size:13px}
+@media(max-width:770px){.reading,.playbook{grid-template-columns:1fr;gap:12px}.horizons{width:100%}.horizons button{flex:1;padding:9px 4px}.playbook>div{padding:12px}#range-wrap{font-size:12px}#range-name{font-size:12px}}
 </style>
 <main id="dashboard">
 <header>
-  <div class="brand"><b>₿</b> BTC Expansion Radar <small>V2.4</small></div>
+  <div class="brand"><b>₿</b> BTC Expansion Radar <small>V2.5</small></div>
   <div class="row"><small id="time"></small><span id="health" class="warn">CONNECTING</span></div>
 </header>
 <div class="switchrow">
@@ -212,6 +236,41 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
       <div class="readiness" id="readiness-bar"></div>
       <small>Activity uses the larger increase in trade count or BTC volume versus the preceding baseline. Pressure is the share of BTC volume from buyers or sellers taking available orders. Early and Expansion need three consecutive directional checks. Shock uses a separate Coinbase check when available. A stronger alert can override the repeat timer.</small>
     </details>
+  </section>
+  <section class="full" id="companion">
+    <div class="split">
+      <h2>BTC Trading Companion</h2>
+      <div class="horizons" role="group" aria-label="Time window for guidance">
+        <button id="view5" aria-pressed="true">5 min</button>
+        <button id="view15" aria-pressed="false">15 min</button>
+        <button id="view60" aria-pressed="false">1 hour</button>
+      </div>
+    </div>
+    <div class="reading">
+      <div>
+        <strong id="outlook">Waiting for live prices</strong>
+        <div id="pace">Comparing the last two 30-second moves.</div>
+      </div>
+      <div id="range-wrap" hidden>
+        <div class="split"><small id="range-name">Recent range</small><strong id="now-price"></strong></div>
+        <div class="range-line"><span id="band"></span><i id="marker"></i></div>
+        <div class="split"><span id="low"></span><span id="high"></span></div>
+      </div>
+    </div>
+    <div class="playbook">
+      <div><h3>What to watch</h3><p id="watch">Waiting for a price range.</p></div>
+      <div><h3>What could change</h3><p id="change">Waiting for fresh trades.</p></div>
+      <div><h3>Risk to consider</h3><p id="risk">There is no current assessment.</p></div>
+    </div>
+    <small id="evidence" class="expert"></small>
+    <details><summary>How to read this card</summary>
+      <div class="guide">
+        <div><strong>Direction</strong> The selected price change and the last 90 seconds must point the same way. Changes under 0.005% count as flat for this display. Pace compares the last 30 seconds with the preceding 30 seconds.</div>
+        <div><strong>Price levels</strong> The colored line spans the lowest and highest sampled prices from the start of your chosen window until 30 seconds ago. The white dot shows the latest price. The levels roll forward every second and can move even if price stays still.</div>
+        <div><strong>Confirmation</strong> The radar looks at buying and selling pressure, Coinbase and futures when available. A move outside the range can reverse. Changing the time window only changes this card.</div>
+      </div>
+    </details>
+    <small class="disclaimer">Market observations only. This tool cannot predict the next move or recommend a trade.</small>
   </section>
   <section id="chart-box">
     <h2 class="simple">Bitcoin price · USDT</h2>
@@ -1068,6 +1127,113 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
     }
   }
 
+  // Read-only view. Never modify the detector, its input buffers or alert state.
+  let horizon = 300;
+  const windows = [[300,'view5'],[900,'view15'],[3600,'view60']];
+  for (const [seconds,id] of windows) {
+    el(id).addEventListener('click', () => {
+      horizon = seconds;
+      for (const [size,key] of windows) el(key).setAttribute('aria-pressed', String(size === seconds));
+      renderCompanion(lastObs);
+    });
+  }
+
+  function marketView(d, rows, seconds, feeds) {
+    const span = seconds === 3600 ? '1 hour' : seconds / 60 + ' minutes';
+    const paused = !d || d.health === 'OFFLINE' || !Number.isFinite(d.price);
+    const left = Math.max(0, seconds + 1 - rows.length);
+    const phase = d?.phase || '';
+    const shock = phase.startsWith('SHOCK');
+    if (paused || d.health !== 'LIVE' || left || d.moves?.[seconds] == null || d.moves?.[90] == null || d.moves?.[30] == null) {
+      return {
+        title: paused ? 'Waiting for fresh prices' : 'Building the ' + seconds/60 + '-minute view',
+        pace: paused ? 'No current price range is available.' : 'This view needs ' + span + ' of price history.',
+        watch: paused ? 'Wait for live prices to return.' : seconds > 300 ? 'Select a shorter window to see available data.' : 'Leave this tab open while the price history builds.',
+        change: paused ? 'The range will update when the feed recovers.' : 'The range appears automatically once enough prices are available.',
+        risk: !paused && shock ? 'A sharp move is active. See the radar alert above.' : 'Incomplete data cannot establish a trend.',
+        evidence: 'Insufficient spot history or price feed offline.'
+      };
+    }
+    const last = rows.length - 1;
+    // Keep the newest 30 seconds out of the reference range.
+    let low = Infinity, high = -Infinity;
+    for (let i=last-seconds;i<=last-30;i++) {
+      low = Math.min(low,rows[i][1]);
+      high = Math.max(high,rows[i][1]);
+    }
+    const price = d.price, a = d.moves[30], m = d.moves[90], longer = d.moves[seconds];
+    const prior = 100 * (rows[last-30][1] / rows[last-60][1] - 1);
+    const sign = v => Math.abs(v) < .005 ? 0 : Math.sign(v);
+    const pct = v => (v > 0 ? '+' : '') + v.toFixed(3) + '%';
+    const dir = sign(m) === sign(longer) ? sign(m) : 0;
+    const outside = price > high ? 1 : price < low ? -1 : 0;
+    const up = dir > 0;
+    const title = dir ? (up ? 'Bitcoin is up' : 'Bitcoin is down') + ' across both time frames' :
+      sign(m) && sign(longer) ? 'The short and longer moves disagree' : 'No clear direction across both time frames';
+    let pace = 'Price barely changed in the last 30 seconds.';
+    if (sign(a)) {
+      const direction = a > 0 ? 'rise' : 'fall';
+      if (!sign(prior)) pace = 'A ' + direction + ' followed a quiet 30 seconds.';
+      else if (sign(a) !== sign(prior)) pace = 'Price changed direction in the last 30 seconds.';
+      else pace = 'The ' + direction + (Math.abs(Math.abs(a)-Math.abs(prior)) < .005 ? ' continued at a similar pace.' :
+        Math.abs(a) > Math.abs(prior) ? ' sped up in the last 30 seconds.' : ' slowed in the last 30 seconds.');
+    }
+    const flow = d.pressure == null ? 0 : d.pressure >= CFG.dominance_percent ? 1 :
+      100 - d.pressure >= CFG.dominance_percent ? -1 : 0;
+    const side = outside || dir;
+    const edge = side > 0 ? 'high' : 'low';
+    const beyond = side > 0 ? 'above' : 'below';
+    const priceText = value => value.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+    const level = side > 0 ? high : low;
+    let watch, change;
+    if (outside) {
+      watch = 'Bitcoin is ' + beyond + ' the earlier ' + edge + ' of ' + priceText(level) + ' USDT. Watch whether it stays there.';
+      change = 'A return inside the earlier range would weaken this move.';
+    } else if (dir) {
+      watch = 'Watch whether Bitcoin moves ' + beyond + ' the earlier ' + edge + ' of ' + priceText(level) + ' USDT.';
+      change = 'If the 90-second move turns ' + (up ? 'negative' : 'positive') + ', the two time frames may stop agreeing.';
+    } else {
+      watch = low === high ? 'Watch for a move away from ' + priceText(low) + ' USDT.' :
+        'Watch whether price stays inside the range or moves beyond either end.';
+      change = 'A clearer direction would mean the 90-second and ' + seconds/60 + '-minute moves both rise or both fall.';
+    }
+    const cb = parseFloat(feeds.coin), fut = parseFloat(feeds.perp);
+    const limited = !Number.isFinite(cb) || !Number.isFinite(fut);
+    let risk = 'A move past a recent high or low can quickly reverse.';
+    if (shock) risk = 'A sudden price jump or drop is underway. Prices may change sharply again.';
+    else if (phase.startsWith('Filtered')) risk = 'The move failed the radar’s exchange checks. Other markets do not confirm it.';
+    else if (limited) risk = 'An exchange feed is missing. The radar may issue an alert with less confirmation.';
+    else if (outside && dir && outside !== dir) risk = 'The latest move goes against the wider direction. It may be short-lived.';
+    else if (side && (side*cb < 0 || side*fut < 0)) risk = 'The ' + (side*cb < 0 ? 'Coinbase price change' : 'futures trading pressure') + ' points the other way.';
+    else if (side && flow === -side) risk = 'Most recent trading volume came from the opposite side of this move.';
+    else if (side && !flow) risk = 'Recent buying or selling pressure is too weak to confirm a regular alert.';
+    else if (!dir) risk = 'A short price move alone gives little evidence of a lasting trend.';
+    if (low === high && outside) change = 'A move back to ' + priceText(level) + ' USDT would erase the break from the previous price.';
+    if (phase === 'Activity easing') pace = 'The last radar signal has faded. That alone does not confirm a reversal.';
+    return {title, pace: 'Over ' + span + ' ' + pct(longer) + ' · Over 90 seconds ' + pct(m) + '. ' + pace,
+      low,high,price,watch,change,risk,
+      evidence: 'Previous 30s ' + pct(prior) + ' · Latest 30s ' + pct(a) + ' · Coinbase ' + feeds.coin +
+        ' · Futures ' + feeds.perp + ' · Radar phase ' + phase};
+  }
+
+  function renderCompanion(d) {
+    const view = marketView(d,detector.rows,horizon,aux);
+    put('outlook',view.title);
+    for (const key of ['pace','watch','change','risk','evidence']) put(key,view[key]);
+    el('range-wrap').hidden = view.price == null;
+    if (view.price == null) return;
+    const fmt = n => n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+    put('range-name',view.price > view.high ? 'Above earlier high' : view.price < view.low ? 'Below earlier low' : 'Inside earlier range');
+    put('now-price',fmt(view.price) + ' USDT');
+    put('low','Low ' + fmt(view.low));
+    put('high','High ' + fmt(view.high));
+    const min = Math.min(view.low,view.price), max = Math.max(view.high,view.price);
+    const position = n => max === min ? 50 : (n-min)*100/(max-min);
+    el('band').style.left = position(view.low) + '%';
+    el('band').style.width = (position(view.high)-position(view.low)) + '%';
+    el('marker').style.left = position(view.price) + '%';
+  }
+
   function renderUI(nowSec, d, health) {
     lastNowSec = nowSec;
     lastObs = Object.assign({}, d, { health });
@@ -1146,6 +1312,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
       }
     }
     renderSummary(nowSec);
+    renderCompanion(lastObs);
   }
 
   function appendTick(buffer, tick) {
@@ -1476,7 +1643,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
       return entry ? Math.max(0, CFG.cooldown_minutes * 60 - Math.max(0, nowSec - entry[1])) : 0;
     };
     const linesOut = [
-      `=== BTC EXPANSION RADAR V2.4 · AI DATA PACKET ===`,
+      `=== BTC EXPANSION RADAR V2.5 · AI DATA PACKET ===`,
       `Timestamp: ${fmtSGT(nowSec, true)} SGT | Source: Browser Viewer (GitHub Pages)`,
       `Health: ${d.health || 'n/a'} | Phase: ${d.phase || 'n/a'} | Spot History: ${Math.min(3600, Math.max(0, (d.seconds || 1) - 1))}s`,
       ``,
