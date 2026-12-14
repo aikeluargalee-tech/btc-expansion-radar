@@ -7,6 +7,14 @@ An independent, lightweight **BTC/USDT smoke alarm** for Windows. It monitors re
 
 ---
 
+## Live Browser Viewer (GitHub Pages)
+
+- **URL:** https://aikeluargalee-tech.github.io/btc-expansion-radar/
+- **How it works:** Runs 100% in your browser via [`docs/index.html`](docs/index.html) using public Binance Spot/Futures WebSockets, Coinbase ticker, and Binance 1s klines pre-warming (instant `LIVE` status on load, Web Audio chimes via **Arm Sound**, and `localStorage` alert history).
+- **Important difference from the Windows daemon:** Browsers suspend background tabs and locked screens. Use the GitHub Pages URL for convenient live viewing on any device; keep the Windows desktop daemon (`START_RADAR.bat` / `BTCExpansionRadarV1` task) for 24/7 background monitoring and Windows notifications.
+
+---
+
 ## Alert Tiers & Calibrated Thresholds
 
 Configured in [`SETTINGS.toml`](SETTINGS.toml) (evaluated once per second on Binance Spot `BTCUSDT` `aggTrade`):

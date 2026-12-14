@@ -1,0 +1,790 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTC Expansion Radar · Live Browser Viewer</title>
+<style>
+*{box-sizing:border-box}
+body{background:#08121d;color:#f5f8fc;font:16px 'Segoe UI',Arial,sans-serif;margin:0;font-variant-numeric:tabular-nums}
+main{max-width:1120px;margin:auto;padding:26px}
+header,.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header{margin-bottom:18px;font-size:21px;font-weight:650}
+b{color:#ffbf57}
+small,h2{color:#a8bfd2;font-size:14px;font-weight:500}
+h2{margin:0 0 16px;text-transform:uppercase;letter-spacing:1.4px}
+section{background:#101f2e;border:1px solid #263a4c;border-radius:16px;padding:22px;min-width:0}
+.grid{display:grid;grid-template-columns:1.45fr 1fr;gap:16px}
+.full{grid-column:1 / -1}
+h1{font-size:clamp(32px,5vw,50px);margin:6px 0}
+#phase{font-size:23px;font-weight:bold}
+#health{font-size:14px;border:1px solid;padding:6px 11px;border-radius:8px}
+svg{width:100%;height:142px;margin:12px 0}
+.up{color:#55e1bb}.down{color:#ff8c93}.warn{color:#ffd078}.muted{color:#8fa6ba}
+.line{padding:11px 0;border-top:1px solid #293c4c}
+.line strong{font-size:17px}
+#moves div{display:grid;gap:6px}
+#events div{line-height:1.5;white-space:pre-line}
+footer{margin:18px 0;color:#a8bfd2;font-size:14px}
+.notice{background:#132a40;border:1px solid #2d4d6b;color:#cde3f7;padding:11px 14px;border-radius:10px;margin-bottom:16px;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+#warning{background:#563814;color:#ffe1a3;padding:12px;border-radius:10px;margin-bottom:16px}
+#toast-banner{position:fixed;right:20px;bottom:20px;max-width:380px;background:#14283c;border:2px solid #ffbf57;border-radius:14px;padding:14px 16px;box-shadow:0 12px 30px rgba(0,0,0,.55);z-index:50;display:none}
+#toast-banner strong{display:block;font-size:15px;margin-bottom:4px}
+#toast-banner div{font-size:14px;color:#dce9f5;white-space:pre-line}
+.summary-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.summary-head h2{margin:0}
+.controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.btn{background:#16293d;color:#d8e6f3;border:1px solid #2e4860;border-radius:8px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{background:#1e364f;border-color:#456888}
+.btn.active{background:#234463;border-color:#ffbf57;color:#ffbf57}
+.btn.test-btn{border-color:#55e1bb;color:#55e1bb}
+.btn.test-btn:hover{background:#153637}
+.btn.arm-btn{border-color:#ffbf57;color:#ffbf57}
+.btn.arm-btn.armed{border-color:#55e1bb;color:#55e1bb;background:#133235}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.kpi{background:#0b1724;border:1px solid #213548;border-radius:12px;padding:14px}
+.kpi small{display:block;margin-bottom:6px;text-transform:uppercase;letter-spacing:.8px;font-size:12px}
+.kpi strong{font-size:22px;display:block;margin-bottom:4px}
+.kpi span{font-size:13px;color:#a8bfd2}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:#8fa6ba;font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.8px;padding:8px 10px;border-bottom:1px solid #263a4c}
+td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-space:nowrap}
+.badge{display:inline-block;padding:3px 8px;border-radius:6px;font-size:12px;font-weight:600;letter-spacing:.4px}
+.lvl-3{background:#4d1c24;color:#ff9aa2;border:1px solid #7d2e3a}
+.lvl-2{background:#4b3315;color:#ffd078;border:1px solid #7a5220}
+.lvl-1{background:#1c3b4a;color:#82d8ff;border:1px solid #2c5b72}
+.lvl-0{background:#1a2936;color:#9eb3c6;border:1px solid #2a3e50}
+.empty{padding:18px 8px;color:#9bb2c7;font-size:14px}
+#test-msg{font-size:13px;color:#55e1bb}
+@media(max-width:860px){.kpis{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:770px){.grid{grid-template-columns:1fr}main{padding:12px}section{padding:16px}.kpis{grid-template-columns:1fr}}
+</style>
+<main>
+<header>
+  <div><b>&#8383;</b> &nbsp; BTC Expansion Radar <small>&middot; Browser Viewer</small></div>
+  <div class="row">
+    <button class="btn arm-btn" id="arm-sound-btn">Arm Sound</button>
+    <small id="time"></small>
+    <span id="health" class="warn">CONNECTING</span>
+  </div>
+</header>
+<div class="notice">
+  <span>Browser-only mode &middot; Live &amp; audible while this tab stays open. For 24/7 background Windows alarms, run the desktop daemon.</span>
+  <a class="btn" href="https://github.com/aikeluargalee-tech/btc-expansion-radar" target="_blank" rel="noopener">GitHub Repo</a>
+</div>
+<div id="warning" hidden></div>
+<div class="grid">
+  <section>
+    <h2>BTC / USDT &nbsp; &middot; &nbsp; Binance Spot</h2>
+    <h1 id="price">&mdash;</h1>
+    <div id="phase">Connecting to Binance Spot...</div>
+    <svg viewBox="0 0 560 145" preserveAspectRatio="none"><defs><linearGradient id="fill" x2="0" y2="1"><stop id="tint" stop-color="#55e1bb" stop-opacity=".24"/><stop offset="1" stop-opacity="0"/></linearGradient></defs><path stroke="#26394a" d="M0 35H560M0 72H560M0 110H560"/><path id="area" fill="url(#fill)"/><path id="chart" fill="none" stroke-width="3"/></svg>
+    <div class="row" id="moves"></div>
+  </section>
+  <section>
+    <h2>Activity &middot; last 30 seconds</h2>
+    <div id="metrics"></div>
+    <small id="summary"></small>
+  </section>
+  <section>
+    <h2>Recent events &middot; MYT</h2>
+    <div id="events"></div>
+  </section>
+  <section>
+    <h2>Connections &amp; context</h2>
+    <div id="feeds"></div>
+  </section>
+  <section class="full" id="alert-summary-card">
+    <div class="summary-head">
+      <div><h2>Alert Summary &middot; Browser History</h2><small id="cfg-line"></small></div>
+      <div class="controls">
+        <button class="btn active" data-filter="all">All</button>
+        <button class="btn" data-filter="alarms">Alarms Only</button>
+        <button class="btn" data-filter="24h">24h</button>
+        <button class="btn" data-filter="7d">7d</button>
+        <button class="btn" id="export-csv-btn">Export CSV</button>
+        <button class="btn test-btn" id="test-alarm-btn">Test Alarm</button>
+        <span id="test-msg"></span>
+      </div>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><small>Alerts (24h)</small><strong id="kpi-24h">0</strong><span id="kpi-24h-sub">Early 0 &middot; Exp 0 &middot; Shock 0</span></div>
+      <div class="kpi"><small>Alerts (7d)</small><strong id="kpi-7d">0</strong><span id="kpi-7d-sub">&#9650; 0 UP / &#9660; 0 DOWN</span></div>
+      <div class="kpi"><small>Last Alert</small><strong id="kpi-last" class="muted">None yet</strong><span id="kpi-last-sub">No alarms triggered</span></div>
+      <div class="kpi"><small>Browser Alarm</small><strong id="kpi-status" class="warn">Click Arm Sound</strong><span id="kpi-cd">UP: Armed &middot; DN: Armed</span></div>
+    </div>
+    <div class="table-wrap" id="history-wrap"></div>
+  </section>
+</div>
+<footer>Independent BTC Smoke Alarm (Browser Edition) &nbsp; / &nbsp; Read-only public Binance &amp; Coinbase feeds &nbsp; / &nbsp; Chart shows up to five minutes.</footer>
+</main>
+<div id="toast-banner"><strong id="toast-title"></strong><div id="toast-body"></div></div>
+<script>
+(() => {
+  const CFG = {
+    early_30s: 0.28,
+    early_90s: 0.45,
+    expansion_90s: 0.68,
+    expansion_5m: 1.10,
+    shock_30s: 0.85,
+    shock_90s: 1.35,
+    activity_multiple: 2.5,
+    dominance_percent: 68,
+    cooldown_minutes: 15,
+  };
+  const LABELS = ['FADING', 'EARLY WARNING', 'EXPANSION', 'SHOCK'];
+  const ALERTS_KEY = 'btc_radar_web_alerts_v1';
+  const STATE_KEY = 'btc_radar_web_state_v1';
+
+  const el = id => document.getElementById(id);
+  const put = (id, s) => { el(id).textContent = s; };
+  let activeFilter = 'all';
+  let audioCtx = null;
+  let audioArmed = false;
+  let toastTimer = null;
+
+  function loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch { return fallback; }
+  }
+  function saveJson(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+  }
+
+  let alertHistory = loadJson(ALERTS_KEY, []);
+  let persistedState = loadJson(STATE_KEY, { side: 0, level: 0, last: 0, sent: {} });
+
+  class RadarEngine {
+    constructor(cfg, state) {
+      this.c = cfg;
+      this.state = state || { side: 0, level: 0, last: 0, sent: {} };
+      this.reset();
+    }
+    reset() {
+      this.rows = [];
+      this.streak = 0;
+      this.quiet = 0;
+    }
+    seedRow(row) {
+      const [t] = row;
+      if (this.rows.length && t !== this.rows[this.rows.length - 1][0] + 1) {
+        this.rows = [];
+      }
+      this.rows.push(row);
+      if (this.rows.length > 3601) this.rows.shift();
+    }
+    step(row) {
+      const [t, p, v, b, n] = row;
+      if (!(Number.isFinite(p) && p > 0 && Number.isFinite(v) && v >= b && b >= 0 && n >= 0)) {
+        throw new Error('Invalid observation');
+      }
+      if (this.rows.length && t !== this.rows[this.rows.length - 1][0] + 1) {
+        this.reset();
+      }
+      this.rows.push(row);
+      if (this.rows.length > 3601) this.rows.shift();
+      const r = this.rows;
+      const c = this.c;
+      const moves = {};
+      for (const w of [30, 60, 90, 300, 900, 3600]) {
+        moves[String(w)] = r.length > w ? Number((100 * (p / r[r.length - 1 - w][1] - 1)).toFixed(5)) : null;
+      }
+      const d = {
+        price: p,
+        moves,
+        seconds: r.length,
+        event: null,
+        phase: 'Warming up',
+        pressure: null,
+        speed: null,
+        volume: null,
+      };
+      if (r.length < 31) return d;
+
+      const a = moves['30'] || 0;
+      const m = moves['90'] || 0;
+      const h = moves['300'] || 0;
+      const shock = Math.abs(a) >= c.shock_30s || Math.abs(m) >= c.shock_90s;
+      let side = (Math.abs(a) >= c.shock_30s || (!shock && Math.abs(a) >= c.early_30s) ? a : (m || h)) > 0 ? 1 : -1;
+      let level = shock ? 3 : 0;
+
+      if (r.length >= 150) {
+        const tail = r.slice(-330);
+        const base = tail.slice(0, -30);
+        const now = tail.slice(-30);
+        const ratio = idx => {
+          let den = 0, num = 0;
+          for (const x of base) den += x[idx];
+          if (!den) return null;
+          for (const x of now) num += x[idx];
+          return (num * base.length) / (30 * den);
+        };
+        let vol = 0, buySum = 0;
+        for (const x of now) { vol += x[2]; buySum += x[3]; }
+        const buy = vol ? (100 * buySum) / vol : null;
+        const speed = ratio(4);
+        const volume = ratio(2);
+        d.pressure = buy;
+        d.speed = speed;
+        d.volume = volume;
+        d.phase = 'Watching';
+        const active = Math.max(speed || 0, volume || 0) >= c.activity_multiple;
+        if (!shock) {
+          for (const s of [1, -1]) {
+            const flow = buy !== null && (s === 1 ? buy : 100 - buy) >= c.dominance_percent;
+            if (s * a <= 0 || !flow) continue;
+            if (s * m >= c.expansion_90s || s * h >= c.expansion_5m) {
+              side = s; level = 2;
+            } else if (active && (s * a >= c.early_30s || s * m >= c.early_90s)) {
+              side = s; level = 1;
+            }
+          }
+        }
+      }
+
+      const st = this.state;
+      if (t - st.last > 900 || t < st.last) {
+        st.side = 0;
+        st.level = 0;
+      }
+      if (level) {
+        this.quiet = 0;
+        this.streak = this.streak * side > 0 ? this.streak + side : side;
+        d.phase = 'Checking movement';
+        if (level === 3 || Math.abs(this.streak) >= 3) {
+          d.phase = LABELS[level] + (side > 0 ? ' UP' : ' DOWN');
+          const key = String(side);
+          const [oldLvl, when] = st.sent[key] || [0, 0];
+          if ((side !== st.side || level > st.level) && (level > oldLvl || t - when >= c.cooldown_minutes * 60)) {
+            d.event = [level, side];
+            st.sent[key] = [level, t];
+          }
+          const nextLevel = Math.max(level, side === st.side ? st.level : 0);
+          st.side = side;
+          st.last = t;
+          st.level = nextLevel;
+        }
+      } else {
+        this.streak = 0;
+        this.quiet += 1;
+        if (st.side && r.length >= 150) {
+          d.phase = 'Monitoring previous move';
+          if (this.quiet >= 120 && Math.abs(a) < c.early_30s / 2) {
+            d.event = [0, st.side];
+            st.side = 0;
+            st.level = 0;
+            d.phase = 'Activity easing';
+          }
+        }
+      }
+      return d;
+    }
+  }
+
+  const detector = new RadarEngine(CFG, persistedState);
+  const minuteRefs = [];
+  const spot = {};
+  const cb = [];
+  const perp = [];
+  const liq = [];
+  const events = [];
+  const aux = { coin: 'Connecting', perp: 'Connecting', liq: 'Connecting', oi: 'Sampling', browser: 'Click Arm Sound' };
+
+  function fmtMYT(sec, withDate = false) {
+    const dt = new Date((sec + 8 * 3600) * 1000);
+    const pad = x => String(x).padStart(2, '0');
+    const hms = `${pad(dt.getUTCHours())}:${pad(dt.getUTCMinutes())}:${pad(dt.getUTCSeconds())}`;
+    if (!withDate) return hms;
+    return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())} ${hms}`;
+  }
+
+  async function armSound(askNotify = true) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') await audioCtx.resume();
+      audioArmed = audioCtx.state === 'running';
+      if (askNotify && 'Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
+      }
+      const btn = el('arm-sound-btn');
+      if (audioArmed) {
+        btn.textContent = 'Sound Armed';
+        btn.classList.add('armed');
+        aux.browser = 'Sound Armed';
+      }
+      return audioArmed;
+    } catch { return false; }
+  }
+
+  function playTonePattern(level) {
+    if (!audioCtx || audioCtx.state !== 'running') return 'Muted (Arm Sound)';
+    const now = audioCtx.currentTime;
+    const tone = (freq, start, dur, vol) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + start);
+      gain.gain.setValueAtTime(0.0001, now + start);
+      gain.gain.linearRampToValueAtTime(vol, now + start + 0.008);
+      gain.gain.setValueAtTime(vol, now + start + Math.max(0.01, dur - 0.01));
+      gain.gain.linearRampToValueAtTime(0.0001, now + start + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now + start);
+      osc.stop(now + start + dur + 0.01);
+    };
+    if (level === 1) {
+      tone(880, 0, 0.20, 0.22);
+      tone(1175, 0.25, 0.38, 0.26);
+    } else if (level === 2) {
+      for (let i = 0; i < 3; i++) {
+        const off = i * 0.62;
+        tone(988, off, 0.22, 0.28);
+        tone(1319, off + 0.22, 0.26, 0.32);
+      }
+    } else {
+      for (let i = 0; i < 3; i++) {
+        const off = i * 0.88;
+        tone(1397, off, 0.16, 0.34);
+        tone(1760, off + 0.17, 0.16, 0.36);
+        tone(1397, off + 0.34, 0.16, 0.34);
+        tone(1760, off + 0.51, 0.16, 0.36);
+      }
+    }
+    return 'Sound OK';
+  }
+
+  function showInPageToast(title, body) {
+    put('toast-title', title);
+    put('toast-body', body);
+    const b = el('toast-banner');
+    b.style.display = 'block';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { b.style.display = 'none'; }, 9000);
+  }
+
+  function deliverBrowserAlert(level, title, body) {
+    if (level <= 0) return 'SILENT';
+    showInPageToast(title, body);
+    if ('Notification' in window && Notification.permission === 'granted') {
+      try { new Notification(title, { body }); } catch {}
+    }
+    return playTonePattern(level);
+  }
+
+  function formatMsg(d) {
+    const [level, side] = d.event;
+    if (!level) return `Activity easing | Previous ${side > 0 ? 'up' : 'down'} signal has cooled.`;
+    const m = d.moves;
+    const valid = ['30', '90', '300'].filter(w => m[w] !== null);
+    const w = valid.reduce((best, cur) => (side * m[cur] > side * m[best] ? cur : best), valid[0]);
+    let info = `${LABELS[level]} ${side > 0 ? 'UP' : 'DOWN'} | BTC/USDT\n${d.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT  ${m[w] > 0 ? '+' : ''}${m[w].toFixed(2)}% in ${w}s`;
+    if (d.pressure !== null) {
+      const b = d.pressure;
+      info += `\n${Math.round(Math.max(b, 100 - b))}% aggressive ${b >= 50 ? 'buying' : 'selling'} (30s)`;
+    }
+    if (d.volume !== null) info += ` | Volume ${d.volume.toFixed(1)}x`;
+    return `${info}\nCoinbase 30s ${aux.coin}`;
+  }
+
+  function lines(id, rows) {
+    const box = el(id);
+    box.replaceChildren();
+    for (const [k, v] of rows) {
+      const r = document.createElement('div'), a = document.createElement('span'), b = document.createElement('strong');
+      r.className = 'row line';
+      a.textContent = k;
+      b.textContent = v ?? '\u2014';
+      if (/OFF|failed|Unavailable|Click Arm/.test(String(v))) b.className = 'warn';
+      r.append(a, b);
+      box.append(r);
+    }
+  }
+
+  function fmtAge(ts) {
+    const s = Math.max(0, Math.floor(Date.now() / 1000 - ts));
+    if (s < 60) return `${s}s ago`;
+    if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+    if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+    return `${Math.floor(s / 86400)}d ago`;
+  }
+
+  function fmtCd(sec) {
+    return !sec || sec <= 0 ? 'Armed' : `${Math.ceil(sec / 60)}m cooldown`;
+  }
+
+  function renderSummary(nowSec) {
+    put('cfg-line', `Early ${CFG.early_30s}%/30s \u00b7 Exp ${CFG.expansion_90s}%/90s \u00b7 Shock ${CFG.shock_30s}%/30s \u00b7 Flow \u2265${CFG.dominance_percent}% & ${CFG.activity_multiple}x \u00b7 Cooldown ${CFG.cooldown_minutes}m`);
+    const s24 = nowSec - 86400, s7 = nowSec - 7 * 86400;
+    const alarms24 = alertHistory.filter(r => r.level > 0 && r.ts >= s24);
+    const alarms7 = alertHistory.filter(r => r.level > 0 && r.ts >= s7);
+    put('kpi-24h', String(alarms24.length));
+    put('kpi-24h-sub', `Early ${alarms24.filter(r => r.level === 1).length} \u00b7 Exp ${alarms24.filter(r => r.level === 2).length} \u00b7 Shock ${alarms24.filter(r => r.level === 3).length}`);
+    put('kpi-7d', String(alarms7.length));
+    put('kpi-7d-sub', `\u25b2 ${alarms7.filter(r => r.side > 0).length} UP \u00b7 \u25bc ${alarms7.filter(r => r.side < 0).length} DOWN`);
+
+    const last = alertHistory.find(r => r.level > 0);
+    if (last) {
+      put('kpi-last', `${last.label} ${last.dir}`);
+      el('kpi-last').className = last.side > 0 ? 'up' : 'down';
+      put('kpi-last-sub', `$${Number(last.price).toLocaleString('en-US', { maximumFractionDigits: 2 })} \u00b7 ${fmtAge(last.ts)}`);
+    } else {
+      put('kpi-last', 'None yet');
+      el('kpi-last').className = 'muted';
+      put('kpi-last-sub', 'No alarms triggered');
+    }
+
+    put('kpi-status', audioArmed ? 'Sound Armed' : 'Click Arm Sound');
+    el('kpi-status').className = audioArmed ? 'up' : 'warn';
+    const rem = key => {
+      const entry = detector.state.sent[key];
+      if (!entry) return 0;
+      return Math.max(0, CFG.cooldown_minutes * 60 - Math.max(0, nowSec - entry[1]));
+    };
+    put('kpi-cd', `UP: ${fmtCd(rem('1'))} \u00b7 DN: ${fmtCd(rem('-1'))}`);
+
+    let rows = alertHistory.slice(0, 50);
+    if (activeFilter === 'alarms') rows = rows.filter(r => r.level > 0);
+    else if (activeFilter === '24h') rows = rows.filter(r => r.level > 0 && r.ts >= s24);
+    else if (activeFilter === '7d') rows = rows.filter(r => r.level > 0 && r.ts >= s7);
+
+    const wrap = el('history-wrap');
+    wrap.replaceChildren();
+    if (!rows.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'No alerts saved in this browser yet. Click Arm Sound and Test Alarm to verify.';
+      wrap.append(empty);
+      return;
+    }
+
+    const tbl = document.createElement('table');
+    const thead = document.createElement('thead');
+    const hr = document.createElement('tr');
+    for (const h of ['Time (MYT)', 'Level', 'Dir', 'Price', 'Move', 'Flow / Vol', 'Coinbase', 'Delivery']) {
+      const th = document.createElement('th');
+      th.textContent = h;
+      hr.append(th);
+    }
+    thead.append(hr);
+    tbl.append(thead);
+
+    const tbody = document.createElement('tbody');
+    for (const r of rows) {
+      const tr = document.createElement('tr');
+      const tdTime = document.createElement('td'); tdTime.textContent = r.time_myt;
+      const tdLvl = document.createElement('td');
+      const badge = document.createElement('span');
+      badge.className = 'badge lvl-' + r.level;
+      badge.textContent = r.label;
+      tdLvl.append(badge);
+      const tdDir = document.createElement('td');
+      tdDir.className = r.side > 0 ? 'up' : 'down';
+      tdDir.textContent = r.level === 0 ? 'COOL' : (r.side > 0 ? '\u25b2 UP' : '\u25bc DOWN');
+      const tdPrice = document.createElement('td');
+      tdPrice.textContent = Number(r.price).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const tdMove = document.createElement('td');
+      tdMove.className = r.move_pct == null ? 'muted' : (r.move_pct >= 0 ? 'up' : 'down');
+      tdMove.textContent = r.move_pct != null ? `${r.move_pct > 0 ? '+' : ''}${Number(r.move_pct).toFixed(2)}% (${r.move_window}s)` : '\u2014';
+      const tdFlow = document.createElement('td');
+      const fp = [];
+      if (r.pressure != null) fp.push(`${Math.round(Math.max(r.pressure, 100 - r.pressure))}%`);
+      if (r.volume_mult != null) fp.push(`${Number(r.volume_mult).toFixed(1)}x`);
+      tdFlow.textContent = fp.length ? fp.join(' / ') : '\u2014';
+      const tdCb = document.createElement('td'); tdCb.textContent = r.coinbase_30s || '\u2014';
+      const tdDel = document.createElement('td'); tdDel.className = 'muted'; tdDel.textContent = r.delivery || 'Browser';
+      tr.append(tdTime, tdLvl, tdDir, tdPrice, tdMove, tdFlow, tdCb, tdDel);
+      tbody.append(tr);
+    }
+    tbl.append(tbody);
+    wrap.append(tbl);
+  }
+
+  function computeHourlyMove(p) {
+    if (detector.rows.length > 3600) return detector.rows[detector.rows.length - 3601][1] ? 100 * (p / detector.rows[detector.rows.length - 3601][1] - 1) : null;
+    if (!minuteRefs.length) return null;
+    const target = Math.floor(Date.now() / 1000) - 3600;
+    let best = minuteRefs[0];
+    for (const m of minuteRefs) {
+      if (Math.abs(m[0] - target) < Math.abs(best[0] - target)) best = m;
+    }
+    return Math.abs(best[0] - target) <= 180 ? 100 * (p / best[1] - 1) : null;
+  }
+
+  function renderUI(nowSec, d, health) {
+    const warnMsg = health === 'OFFLINE'
+      ? 'Spot stream disconnected. Reconnecting automatically...'
+      : health === 'WARMING UP'
+        ? `Collecting trades \u00b7 ${Math.max(0, 150 - (d.seconds || 0))} seconds until full monitoring`
+        : '';
+    el('warning').hidden = !warnMsg;
+    put('warning', warnMsg);
+    put('time', fmtMYT(nowSec) + ' MYT');
+    put('health', health);
+    el('health').className = health === 'LIVE' ? 'up' : 'warn';
+    put('price', d.price ? d.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '\u2014');
+    put('phase', d.phase || 'Waiting');
+    el('phase').className = (d.phase || '').includes('DOWN') ? 'down' : (d.phase || '').includes('UP') ? 'up' : 'warn';
+
+    const chart = detector.rows.slice(-300).map(x => x[1]);
+    if (chart.length) {
+      const min = Math.min(...chart), max = Math.max(...chart);
+      const color = chart[chart.length - 1] >= chart[0] ? '#55e1bb' : '#ff8c93';
+      const path = chart.map((v, i) => `${i ? 'L' : 'M'}${(560 * i) / Math.max(1, chart.length - 1)} ${135 - (125 * (v - min)) / (max - min || 1)}`).join(' ');
+      el('chart').setAttribute('d', path);
+      el('chart').setAttribute('stroke', color);
+      el('tint').setAttribute('stop-color', color);
+      el('area').setAttribute('d', path + 'L560 145H0Z');
+    }
+
+    const moves = Object.assign({}, d.moves || {});
+    if (moves['3600'] == null && d.price) moves['3600'] = computeHourlyMove(d.price);
+    el('moves').replaceChildren();
+    for (const [k, label] of [[30, '30 sec'], [90, '90 sec'], [300, '5 min'], [900, '15 min'], [3600, '1 hour']]) {
+      const v = moves[String(k)];
+      const r = document.createElement('div'), sm = document.createElement('small'), st = document.createElement('strong');
+      sm.textContent = label;
+      st.className = v == null ? '' : v < 0 ? 'down' : 'up';
+      st.textContent = v == null ? '\u2014' : `${v > 0 ? '+' : ''}${v.toFixed(2)}%`;
+      r.append(sm, st);
+      el('moves').append(r);
+    }
+
+    const mul = x => (x == null ? '\u2014' : `${x.toFixed(1)}\u00d7`);
+    lines('metrics', [
+      ['Trade speed', mul(d.speed)],
+      ['Aggressive buying', d.pressure == null ? '\u2014' : `${d.pressure.toFixed(0)}%`],
+      ['Spot volume', mul(d.volume)],
+      ['Coinbase change', aux.coin],
+      ['Futures net flow', aux.perp],
+      ['Liquidation reports', aux.liq],
+    ]);
+    put('summary', d.pressure == null ? 'Waiting for a baseline.' : d.pressure >= 65 ? 'Buyers dominate recent spot volume.' : d.pressure <= 35 ? 'Sellers dominate recent spot volume.' : 'No strong imbalance in spot volume.');
+    lines('feeds', [
+      ['Browser Alarm', aux.browser],
+      ['Open interest \u00b7 1 min', aux.oi],
+      ['Spot history', `${Math.min(3600, Math.max(0, (d.seconds || 1) - 1))} sec`],
+    ]);
+
+    const evBox = el('events');
+    evBox.replaceChildren();
+    if (!events.length) {
+      evBox.textContent = 'No alerts this session.';
+    } else {
+      for (const [tStr, msg] of events.slice(0, 3)) {
+        const r = document.createElement('div');
+        r.className = 'line';
+        r.textContent = `${tStr}   ${msg}`;
+        evBox.append(r);
+      }
+    }
+    renderSummary(nowSec);
+  }
+
+  function updateContext(now) {
+    while (perp.length && perp[0][0] < now - 30) perp.shift();
+    while (liq.length && liq[0] < now - 30) liq.shift();
+    while (cb.length > 1 && cb[1][0] <= now - 30) cb.shift();
+    aux.coin = cb.length && now - cb[cb.length - 1][0] < 10 && 29 <= now - cb[0][0] && now - cb[0][0] < 40
+      ? `${((100 * (cb[cb.length - 1][1] / cb[0][1] - 1)) >= 0 ? '+' : '')}${(100 * (cb[cb.length - 1][1] / cb[0][1] - 1)).toFixed(2)}%`
+      : 'Unavailable';
+    const ok = perp.length && now - perp[perp.length - 1][0] < 10;
+    if (ok) {
+      const net = perp.reduce((acc, x) => acc + x[1], 0);
+      aux.perp = `${net >= 0 ? '+' : ''}${net.toFixed(1)} BTC`;
+      aux.liq = String(liq.length);
+    } else {
+      aux.perp = 'Unavailable';
+      aux.liq = 'Unavailable';
+    }
+  }
+
+  function connectStream(kind, url) {
+    let retry = 1000;
+    const open = () => {
+      const ws = new WebSocket(url);
+      ws.onopen = () => {
+        retry = 1000;
+        if (kind === 'cb') {
+          ws.send(JSON.stringify({ type: 'subscribe', product_ids: ['BTC-USD'], channels: ['ticker'] }));
+        }
+      };
+      ws.onmessage = ev => {
+        const now = Date.now() / 1000;
+        const x = JSON.parse(ev.data);
+        if (kind === 'spot') {
+          const id = Number(x.a), p = Number(x.p), q = Number(x.q);
+          if (spot.id !== undefined && id <= spot.id) return;
+          if (spot.id !== undefined && id !== spot.id + 1) {
+            spot.q = 0; spot.b = 0; spot.n = 0;
+          }
+          spot.id = id;
+          spot.last = now;
+          spot.p = p;
+          spot.q = (spot.q || 0) + q;
+          spot.b = (spot.b || 0) + (x.m ? 0 : q);
+          spot.n = (spot.n || 0) + 1;
+        } else if (kind === 'cb') {
+          if (x.type !== 'ticker' || !x.time) return;
+          cb.push([now, Number(x.price)]);
+        } else if (kind === 'futures' && x.data) {
+          const y = x.data;
+          if (y.e === 'aggTrade') perp.push([now, Number(y.q) * (y.m ? -1 : 1)]);
+          else if (y.e === 'forceOrder') liq.push(now);
+        }
+      };
+      ws.onclose = () => {
+        if (kind === 'cb') cb.length = 0;
+        if (kind === 'futures') { perp.length = 0; liq.length = 0; }
+        setTimeout(open, retry);
+        retry = Math.min(30000, retry * 2);
+      };
+      ws.onerror = () => { try { ws.close(); } catch {} };
+    };
+    open();
+  }
+
+  async function pollOI() {
+    let prev = null;
+    while (true) {
+      try {
+        const resp = await fetch('https://fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT');
+        const x = await resp.json();
+        const v = Number(x.openInterest);
+        aux.oi = prev ? `${((v / prev - 1) * 100 >= 0 ? '+' : '')}${((v / prev - 1) * 100).toFixed(2)}%` : 'Sampling';
+        prev = v;
+      } catch {
+        prev = null;
+        aux.oi = 'Unavailable';
+      }
+      await new Promise(r => setTimeout(r, 60000));
+    }
+  }
+
+  async function prewarm() {
+    try {
+      const [r1s, r1m] = await Promise.all([
+        fetch('https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1s&limit=1000'),
+        fetch('https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1m&limit=65'),
+      ]);
+      const k1s = await r1s.json();
+      const k1m = await r1m.json();
+      if (Array.isArray(k1m)) {
+        for (const k of k1m) minuteRefs.push([Math.floor(k[0] / 1000), Number(k[4])]);
+      }
+      if (Array.isArray(k1s) && k1s.length > 1) {
+        const usable = k1s.slice(0, -1);
+        for (const k of usable) {
+          detector.seedRow([Math.floor(k[0] / 1000), Number(k[4]), Number(k[5]), Number(k[9]), Number(k[8])]);
+        }
+        const last = usable[usable.length - 1];
+        spot.p = Number(last[4]);
+        spot.last = Date.now() / 1000;
+      }
+    } catch {}
+  }
+
+  let lastSec = 0;
+  function startSampling() {
+    setInterval(() => {
+      const now = Date.now() / 1000;
+      const t = Math.floor(now);
+      if (t === lastSec) return;
+      const fresh = spot.last && now - spot.last < 10;
+      if (lastSec && t !== lastSec + 1 && fresh && detector.rows.length) {
+        const gap = t - lastSec;
+        if (gap > 1 && gap <= 3) {
+          for (let k = 1; k < gap; k++) detector.seedRow([lastSec + k, spot.p, 0, 0, 0]);
+        }
+      }
+      lastSec = t;
+      updateContext(now);
+      if (!fresh) {
+        renderUI(t, { phase: 'Waiting for fresh spot data', moves: {}, seconds: detector.rows.length }, 'OFFLINE');
+        return;
+      }
+      if (detector.rows.length) {
+        const prevT = detector.rows[detector.rows.length - 1][0];
+        if (t <= prevT) return;
+        if (t - prevT > 1 && t - prevT <= 5) {
+          for (let k = prevT + 1; k < t; k++) detector.seedRow([k, spot.p, 0, 0, 0]);
+        }
+      }
+      const row = [t, spot.p, spot.q || 0, spot.b || 0, spot.n || 0];
+      spot.q = 0; spot.b = 0; spot.n = 0;
+      const d = detector.step(row);
+      if (d.event) {
+        const [lvl, side] = d.event;
+        const msg = formatMsg(d);
+        events.unshift([fmtMYT(t), msg]);
+        if (events.length > 6) events.pop();
+        const valid = ['30', '90', '300'].filter(w => d.moves[w] !== null);
+        const mw = lvl > 0 && valid.length ? valid.reduce((a, b) => (side * d.moves[b] > side * d.moves[a] ? b : a), valid[0]) : null;
+        const del = lvl > 0 ? deliverBrowserAlert(lvl, `BTC ${LABELS[lvl]} ${side > 0 ? 'UP' : 'DOWN'}`, msg) : 'SILENT';
+        alertHistory.unshift({
+          ts: t,
+          time_myt: fmtMYT(t, true),
+          level: lvl,
+          label: LABELS[lvl],
+          side,
+          dir: side > 0 ? 'UP' : 'DOWN',
+          price: d.price,
+          move_window: mw,
+          move_pct: mw ? d.moves[mw] : null,
+          pressure: d.pressure,
+          volume_mult: d.volume,
+          coinbase_30s: aux.coin,
+          delivery: del,
+        });
+        if (alertHistory.length > 200) alertHistory.length = 200;
+        saveJson(ALERTS_KEY, alertHistory);
+        saveJson(STATE_KEY, detector.state);
+      }
+      renderUI(t, d, d.seconds >= 150 ? 'LIVE' : 'WARMING UP');
+    }, 250);
+  }
+
+  document.querySelectorAll('[data-filter]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeFilter = btn.dataset.filter;
+      document.querySelectorAll('[data-filter]').forEach(b => b.classList.toggle('active', b === btn));
+      renderSummary(Math.floor(Date.now() / 1000));
+    });
+  });
+
+  el('arm-sound-btn').addEventListener('click', () => armSound(true).then(() => renderSummary(Math.floor(Date.now() / 1000))));
+
+  el('test-alarm-btn').addEventListener('click', async () => {
+    await armSound(true);
+    const del = deliverBrowserAlert(1, '[TEST] BTC Expansion Radar', `Simulated EARLY WARNING UP | ${fmtMYT(Math.floor(Date.now() / 1000))} MYT\nNo live market event. Not saved to history.`);
+    put('test-msg', `Test fired (${del})`);
+    renderSummary(Math.floor(Date.now() / 1000));
+    setTimeout(() => put('test-msg', ''), 6000);
+  });
+
+  el('export-csv-btn').addEventListener('click', () => {
+    const hdr = ['time_myt,level,label,direction,price_usdt,move_window_s,move_pct,pressure_pct,volume_mult,coinbase_30s,delivery'];
+    const linesOut = alertHistory.map(r => [
+      r.time_myt, r.level, r.label, r.dir, r.price, r.move_window || '', r.move_pct ?? '',
+      r.pressure != null ? r.pressure.toFixed(1) : '', r.volume_mult != null ? r.volume_mult.toFixed(2) : '',
+      r.coinbase_30s || '', r.delivery || ''
+    ].join(','));
+    const blob = new Blob([hdr.concat(linesOut).join('\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'btc-radar-browser-alerts.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+
+  prewarm().finally(() => {
+    connectStream('spot', 'wss://data-stream.binance.vision/ws/btcusdt@aggTrade');
+    connectStream('futures', 'wss://fstream.binance.com/market/stream?streams=btcusdt@aggTrade/btcusdt@forceOrder');
+    connectStream('cb', 'wss://ws-feed.exchange.coinbase.com');
+    pollOI();
+    startSampling();
+  });
+})();
+</script>
+</html>
