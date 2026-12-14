@@ -68,6 +68,7 @@ td{padding:10px;border-bottom:1px solid #1d2f40;vertical-align:middle;white-spac
       <button class="btn" data-filter="24h">24h</button>
       <button class="btn" data-filter="7d">7d</button>
       <a class="btn" href="/alerts.csv">Export CSV</a>
+      <button class="btn" id="copy-packet-btn">Copy AI Packet</button>
       <button class="btn test-btn" id="test-alarm-btn">Test Alarm</button>
       <span id="test-msg"></span>
     </div>
@@ -334,6 +335,78 @@ document.querySelectorAll('[data-filter]').forEach(btn => {
     document.querySelectorAll('[data-filter]').forEach(b => b.classList.toggle('active', b === btn));
     if (latestData) renderSummary(latestData);
   });
+});
+
+async function copyText(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try { await navigator.clipboard.writeText(text); return true; } catch {}
+  }
+  let ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch {}
+  document.body.removeChild(ta);
+  return ok;
+}
+
+function buildAiPacket(d) {
+  d = d || {};
+  let a = d.aux || {}, s = d.alert_summary || {}, cs = s.config_summary || {}, mv = d.moves || {};
+  let fmtPct = v => v == null ? 'n/a' : `${v > 0 ? '+' : ''}${Number(v).toFixed(3)}%`;
+  let fmtMul = v => v == null ? 'n/a' : `${Number(v).toFixed(2)}x`;
+  let scale = Number(d.vol_scale ?? 1.0);
+  let sScale = Math.min(scale, 1.40);
+  let e30 = ((cs.early_30s ?? 0.28) * scale).toFixed(2);
+  let e90 = ((cs.early_90s ?? 0.45) * scale).toFixed(2);
+  let x90 = ((cs.expansion_90s ?? 0.68) * scale).toFixed(2);
+  let x5m = ((cs.expansion_5m ?? 1.10) * scale).toFixed(2);
+  let s30 = ((cs.shock_30s ?? 0.85) * sScale).toFixed(2);
+  let s90 = ((cs.shock_90s ?? 1.35) * sScale).toFixed(2);
+  let cd = s.cooldowns || {}, lv = s.by_level_24h || {};
+  let last = s.last_alert;
+  let recent = (s.recent_alerts || []).slice(0, 5);
+  let linesOut = [
+    `=== BTC EXPANSION RADAR V2 · AI DATA PACKET ===`,
+    `Timestamp: ${d.time || 'n/a'} SGT | Source: Local Daemon (127.0.0.1:18742)`,
+    `Health: ${d.health || 'n/a'} | Phase: ${d.phase || 'n/a'} | Spot History: ${Math.min(3600, Math.max(0, (d.seconds || 1) - 1))}s`,
+    ``,
+    `[PRICE & MOVES]`,
+    `BTC/USDT Spot: ${d.price != null ? Number(d.price).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : 'n/a'}`,
+    `Moves: 30s ${fmtPct(mv['30'])} | 90s ${fmtPct(mv['90'])} | 5m ${fmtPct(mv['300'])} | 15m ${fmtPct(mv['900'])} | 1h ${fmtPct(mv['3600'])}`,
+    ``,
+    `[30-SECOND ORDER FLOW & CROSS-VENUE CONTEXT]`,
+    `Aggressive Buying: ${d.pressure == null ? 'n/a' : `${d.pressure.toFixed(0)}%`} | Trade Speed: ${fmtMul(d.speed)} | Spot Volume: ${fmtMul(d.volume)}`,
+    `Coinbase 30s: ${a.coin || 'n/a'} | Futures Net Flow (${a.futures_src || 'Auto'}): ${a.perp || 'n/a'} | Liquidations 30s: ${a.liq || 'n/a'} | Open Interest 1m: ${a.oi || 'n/a'}`,
+    ``,
+    `[V2 REGIME & TRIGGER READINESS]`,
+    `Vol Scale: ${scale.toFixed(2)}x (sigma_30s=${d.vol_30s == null ? 'n/a' : `${Number(d.vol_30s).toFixed(3)}%`}) | Venue Gate (${(cs.venue_confirm_mode || 'both').toUpperCase()}): ${d.venue_confirm || 'n/a'}`,
+    `Active Thresholds: Early >=${e30}%/30s or ${e90}%/90s | Exp >=${x90}%/90s or ${x5m}%/5m | Shock >=${s30}%/30s or ${s90}%/90s`,
+    `Filters: Taker >=${cs.dominance_percent ?? 68}% | Activity >=${cs.activity_multiple ?? 2.5}x | Cooldowns: UP ${fmtCd(cd.up_remaining_s)}, DOWN ${fmtCd(cd.down_remaining_s)}`,
+    ``,
+    `[ALERT SUMMARY & RECENT ALERTS]`,
+    `24h Alarms: ${s.count_24h ?? 0} (Early ${lv['1'] || 0}, Exp ${lv['2'] || 0}, Shock ${lv['3'] || 0}) | 7d Alarms: ${s.count_7d ?? 0} (UP ${s.up_7d || 0}, DOWN ${s.down_7d || 0})`,
+    `Last Alert: ${last ? `${last.time_sgt} SGT | ${last.label} ${last.dir} @ ${last.price} (${last.move_pct != null ? `${last.move_pct > 0 ? '+' : ''}${Number(last.move_pct).toFixed(2)}% in ${last.move_window}s` : 'n/a'})` : 'None yet'}`,
+    `Recent Alerts (last ${recent.length}):`,
+  ];
+  if (!recent.length) {
+    linesOut.push(`  (none)`);
+  } else {
+    for (let r of recent) {
+      linesOut.push(`  - ${r.time_sgt} SGT | ${r.label} ${r.dir} @ ${r.price} | Move ${r.move_pct != null ? `${r.move_pct > 0 ? '+' : ''}${Number(r.move_pct).toFixed(2)}%/${r.move_window}s` : 'n/a'} | Venue ${r.venue_confirm || 'n/a'} | Vol ${Number(r.vol_scale ?? 1).toFixed(2)}x`);
+    }
+  }
+  return linesOut.join('\n');
+}
+
+el('copy-packet-btn').addEventListener('click', async () => {
+  let msg = el('test-msg');
+  let ok = await copyText(buildAiPacket(latestData));
+  msg.textContent = ok ? 'Copied AI packet!' : 'Copy failed';
+  setTimeout(() => { if (msg.textContent.startsWith('Cop')) msg.textContent = ''; }, 3000);
 });
 
 el('test-alarm-btn').addEventListener('click', async () => {
