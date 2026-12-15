@@ -165,11 +165,31 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
 #input-metrics-table .metric-group th{background:#193148;color:#9eead7;font-weight:650}
 #input-metrics-table td:nth-child(2){font-variant-numeric:tabular-nums;color:#a9e5d5}
 .alarm-tools,.history-area{display:grid;gap:12px;margin:16px 0}.alarm-tools{display:flex;justify-content:flex-start}.alarm-tools .help{flex-basis:100%}#test-msg:empty{display:none}
+#verdict{border-top:3px solid #79e3cf;line-height:1.5}
+#verdict h2{color:#99e9da}
+#ver0{font-size:clamp(21px,3vw,30px);line-height:1.2;margin:0 0 10px}
+#ver1,#ver7{color:#bad2e3;font-size:14px}
+.vframes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+.vframes div{white-space:pre-line;background:#0a1926;padding:12px;border-radius:9px;color:#c3d8e6}
+.vframes div::first-line{font-weight:700;color:#fff}
+#ver6{border-left:3px solid #f1c975;padding-left:12px}
+#ver8{white-space:pre-line;font-size:14px;color:#c1d8e5}
+@media(max-width:650px){.vframes{grid-template-columns:1fr;gap:5px}.vframes div{padding:8px}}
 </style>
+#verdict{border-top:3px solid #79e3cf;line-height:1.5}
+#verdict h2{color:#99e9da}
+#ver0{font-size:clamp(21px,3vw,30px);line-height:1.2;margin:0 0 10px}
+#ver1,#ver7{color:#bad2e3;font-size:14px}
+.vframes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+.vframes div{white-space:pre-line;background:#0a1926;padding:12px;border-radius:9px;color:#c3d8e6}
+.vframes div::first-line{font-weight:700;color:#fff}
+#ver6{border-left:3px solid #f1c975;padding-left:12px}
+#ver8{white-space:pre-line;font-size:14px;color:#c1d8e5}
+@media(max-width:650px){.vframes{grid-template-columns:1fr;gap:5px}.vframes div{padding:8px}}
 </style>
 <main id="dashboard">
 <header>
-  <div class="brand"><b>₿</b> BTC Expansion Radar <small>V2.8</small></div>
+  <div class="brand"><b>₿</b> BTC Expansion Radar <small>V3.0</small></div>
   <div class="row"><small id="time"></small><span id="health" class="warn">CONNECTING</span></div>
 </header>
 <div id="warning" hidden></div>
@@ -208,6 +228,17 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
   </div>
 </section>
 <div class="history-area">
+  <section id="verdict" aria-labelledby="verdict-label">
+    <h2 id="verdict-label">Bitcoin · Market verdict</h2>
+    <h3 id="ver0">Waiting for live data</h3><div id="ver1"></div>
+    <div class="vframes"><div id="ver2"></div><div id="ver3"></div><div id="ver4"></div></div>
+    <p id="ver5"></p><strong>What to watch</strong><p id="ver6"></p><div id="ver7"></div>
+    <details><summary>Timeframe evidence and method</summary>
+    <p id="ver8"></p>
+    <small>Each window compares two equal halves. The earlier range excludes the last 30 seconds. Volume and speed compare with the preceding equal window. Dashes indicate missing or inapplicable readings. Reported liquidation values may be incomplete.</small>
+    <p><small>Experimental score from −100 to +100. Price 30%, momentum 20%, spot pressure 20%, Coinbase 15%, futures 15%. Windows weigh 25%, 35% and 40%. Missing components add no points. Estimated hourly price gets half price weight. A score requires two price windows and 60% weighted coverage. This measures current conditions, not the probability of a future move.</small></p>
+    </details>
+  </section>
   <section id="more-events">
     <div><h2>Recent events · SGT</h2><div id="events"></div></div>
   </section>
@@ -807,10 +838,203 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
     }
     renderSummary(nowSec);
     if (!metricsView.hidden) renderInputMetrics(lastObs, nowSec);
+    try { showVerdict(lastObs,nowSec); }
+    catch(err){ console.error(err); stableV=null; packetV='Assessment unavailable'; for(let i=0;i<9;i++)put('ver'+i,i?'':packetV); }
+  }
+
+  // Independent, bounded histories. Never feed verdict state back into RadarEngine.
+  const windowsV = [300,900,3600], weightsV = [.25,.35,.40];
+  const barsV=[], coinV=[], flowV=[], oiV=[], reportsV=[];
+  let rollingVol=0, rollingNet=0, rollingCount=0, rollingLong=0, rollingShort=0, unknownReports=0;
+  function reportV(now,side,qty,price){
+    liq.push(now);
+    rollingCount++;
+    const value=Number(qty)*Number(price);
+    if(!(value>0 && Number.isFinite(value)) || !['buy','sell'].includes(side)) unknownReports++;
+    else if(side==='sell') rollingLong+=value;
+    else rollingShort+=value;
+  }
+  function pushV(list,row,max=3601){
+    if(list.length && list.at(-1)[0]+1!==row[0]) list.length=0;
+    list.push(row);
+    if(list.length>max) list.shift();
+  }
+  function captureV(t,ctx){
+    if(ctx.coinAge!=null && ctx.coinAge<10) pushV(coinV,[t,cb.at(-1)[1]]);
+    else coinV.length=0;
+    if(ctx.futuresAge!=null && ctx.futuresAge<10){
+      pushV(flowV,[t,rollingVol,rollingNet]);
+      if(liquidationStart!=null) pushV(reportsV,[t,rollingCount,rollingLong,rollingShort,unknownReports]);
+      else reportsV.length=0;
+    } else flowV.length=reportsV.length=0;
+  }
+  const finite=Number.isFinite;
+  const vf=(x,u='',n=2)=>finite(x)?x.toFixed(n)+u:'—';
+  const vp=x=>finite(x)?(x>0?'+':'')+vf(x,'%',3):'—';
+  const changeV=(p,q)=>q>0?100*(p/q-1):null;
+  function curve(z,x,y){
+    const a=Math.abs(z),i=x.findIndex(q=>q>=a);
+    if(i<1) return i===0?0:100*Math.sign(z);
+    return Math.sign(z)*(y[i-1]+(y[i]-y[i-1])*(a-x[i-1])/(x[i]-x[i-1]));
+  }
+  const priceScore=z=>curve(z,[0,.49,.5,1,2],[0,0,35,70,100]);
+  const vote=x=>Math.abs(x)>=30?Math.sign(x):0;
+  function frameV(w,d,t){
+    const r=barsV, full=r.length>w, p=d.price;
+    const a=full?r.at(-1-w)[1]:null, mid=full?r.at(-1-w/2)[1]:null;
+    const estimated=!full && w===3600 && finite(d.hourEstimate);
+    const move=full?changeV(p,a):estimated?d.hourEstimate:null;
+    let lo=Infinity,hi=-Infinity,vol=0,buy=0,n=0,base=0,bn=0,sq=0;
+    if(full){
+      for(let k=0;k<=w;k++){
+        const b=r.at(-1-k);
+        if(k>=30){lo=Math.min(lo,b[1]);hi=Math.max(hi,b[1]);}
+        if(k<w){vol+=b[2];buy+=b[3];n+=b[4];}
+        if(k<w && k%30===0) sq+=changeV(b[1],r.at(-31-k)[1])**2;
+        if(k<w && r.length>=2*w){const old=r.at(-1-w-k);base+=old[2];bn+=old[4];}
+      }
+    }
+    const sigma=full?Math.sqrt(sq/(w/30)):null;
+    const noise=Math.max(.005,d.vol_30s??sigma??CFG.vol_baseline_30s)*Math.sqrt(w/30);
+    const P=finite(move)?priceScore(move/noise)*(estimated ? .5 : 1):null;
+    const recent=full?changeV(p,mid):null,prior=full?changeV(mid,a):null;
+    const retrace=recent*prior<0?100*Math.abs((p-mid)/(mid-a)):null;
+    const range=full?(p>hi?1:p<lo?-1:0):0;
+    const M=full ? .5*priceScore(recent*Math.SQRT2/noise)+.25*priceScore((recent-prior)/noise)+25*range:null;
+    const share=vol?100*buy/vol:null;
+    const B=share==null?null:curve(share-50,[0,4.99,5,10,18],[0,0,30,65,100]);
+    const coin=coinV.length>w?changeV(coinV.at(-1)[1],coinV.at(-1-w)[1]):null;
+    const C=coin==null?null:priceScore(coin/noise);
+    const diff=(list,i)=>list.length>w?list.at(-1)[i]-list.at(-1-w)[i]:null;
+    const total=diff(flowV,1),net=diff(flowV,2),dom=total>0?50+50*net/total:null;
+    const F=dom==null?null:curve(dom-50,[0,4.99,5,15],[0,0,60,100]);
+    const parts=[P,M,B,C,F],wt=[30,20,20,15,15];
+    const coverage=parts.reduce((s,x,i)=>s+(finite(x)?wt[i]*(i===0&&estimated ? .5 : 1):0),0);
+    const score=parts.reduce((s,x,i)=>s+(x??0)*wt[i]/100,0);
+    const ref=oiV.find(x=>Math.abs((oiV.at(-1)[0]-w)-x[0])<=35);
+    const oi=ref && t-oiV.at(-1)[0]<=80 && Math.abs(oiV.at(-1)[0]-ref[0]-w)<=35?changeV(oiV.at(-1)[1],ref[1]):null;
+    const count=diff(reportsV,1),priced=diff(reportsV,4)===0;
+    const speed=bn?n/bn:null,volume=base?vol/base:null;
+    const dir=vote(P),pace=!full?'':recent*prior<0?(recent>0?'Recovery':'Pullback'):Math.abs(recent-prior)<noise*.15?'Steady':Math.abs(recent)>Math.abs(prior)?'Accelerating':'Slowing';
+    const label=w===3600?'1 hour':w/60+' min';
+    const detail=[label+' · '+(estimated?'≈ ':'')+vp(move), 'Score '+(full?vf(score,'',1):'pending')+' · inputs '+vf(coverage,'%',0),
+      'Earlier half '+vp(prior)+' · latest half '+vp(recent)+' · retraced '+vf(retrace,'% ',1),
+      'Earlier range '+vf(lo)+' – '+vf(hi)+' USDT · '+(!full?'pending':range>0?'above':range<0?'below':'inside'),
+      '30s RMS '+vf(sigma,'%',3)+' · spot buy '+vf(share,'%',1)+' · volume '+vf(volume,'×')+' · speed '+vf(speed,'×'),
+      'Coinbase '+vp(coin)+' · '+(aux.futures_src||'Futures')+' net '+vf(net,' BTC')+' / '+vf(total,' BTC')+' · buy '+vf(dom,'%',1),
+      'Open interest '+vp(oi)+' · reports '+vf(count,'',0)+' · est. long / short USDT '+(priced?vf(diff(reportsV,2))+' / '+vf(diff(reportsV,3)):'—')].join('\n');
+    return {label,full,estimated,move,dir,score,coverage,share,volume,speed,C,F,B,lo,hi,pace,range,retrace,recent,prior,oi,count,detail};
+  }
+
+  const patterns={
+    '1,1,1':'Bitcoin is rising across all three windows',
+    '-1,-1,-1':'Bitcoin is falling across all three windows',
+    '-1,1,1':'A short pullback has interrupted the broader rise',
+    '1,-1,-1':'Bitcoin is rebounding within a broader decline',
+    '1,1,-1':'The recovery extends to 15 minutes, but the hour is still down',
+    '-1,-1,1':'Bitcoin is down over 5 and 15 minutes but remains up on the hour',
+    '1,-1,1':'Bitcoin is recovering from a dip within a positive hour',
+    '-1,1,-1':'The rebound is losing ground within a negative hour'
+  };
+  let stableV=null, candidateV=null, sinceV=0, previousV=0, packetV='Waiting for a sample';
+  function settleV(next,t,delay){
+    if(!stableV || previousV!==t-1){stableV=next;candidateV=null;sinceV=t;}
+    previousV=t;
+    if(next===stableV) candidateV=null;
+    else if(candidateV!==next){candidateV=next;sinceV=t;}
+    else if(t-sinceV>=delay){stableV=next;candidateV=null;}
+    return stableV;
+  }
+  function verdictV(d,t){
+    const c=d.metricContext||{},p=d.price;
+    if(!finite(p)||d.health==='OFFLINE'||c.spotAge==null||c.spotAge>=10){
+      barsV.length=0;stableV=candidateV=null;
+      return ['Assessment paused','Waiting for fresh Binance spot trades.', 'No current directional assessment.','','','','','',''];
+    }
+    const r=detector.rows;
+    if(!barsV.length || barsV.at(-1)!==r.at(-2)){
+      barsV.length=0;
+      // Only contiguous, observed samples count for the verdict.
+      let start=r.length-1;
+      while(start>0 && !r[start-1].gapV) start--;
+      for(let i=start;i<r.length;i++)barsV.push(r[i]);
+    }else pushV(barsV,r.at(-1),7201);
+    const frames=windowsV.map(w=>frameV(w,d,t)),[f,m,h]=frames;
+    const weighted=key=>frames.reduce((s,x,i)=>s+x[key]*weightsV[i],0);
+    const coverage=weighted('coverage'),score=weighted('score');
+    const ready=d.health==='LIVE'&&coverage>=60&&frames.filter(x=>finite(x.move)).length>=2;
+    const mag=Math.abs(score),side=mag<10?0:Math.sign(score);
+    const bands=['Mixed','Mild','Moderate','Strong'];
+    let band=mag>=70?3:mag>=40?2:mag>=15?1:0;
+    const old=stableV?.split('~')||[];
+    if(ready && Number(old[0])===side && Number(old[1])>band && mag>=[0,15,40,70][Number(old[1])]-5)band=Number(old[1]);
+    const dir=band?side:0;
+    const agree=(key)=>frames.reduce((s,x,i)=>s+weightsV[i]*(finite(x[key])?(vote(x[key])===dir?1:vote(x[key])===0?.5:0):0),0);
+    const participation=frames.reduce((s,x,i)=>s+weightsV[i]*(x.volume==null?0:x.volume>=1.2?1:x.volume>=.8?.65:x.volume>=.5?.3:0),0);
+    const agreement=frames.reduce((s,x,i)=>s+(x.dir===dir?weightsV[i]:0),0);
+    const counter=f.dir && h.dir===-f.dir;
+    const supports=x=>vote(x)===f.dir;
+    const pressure=!f.dir?null:f.dir>0?f.share:f.share==null?null:100-f.share;
+    const opposition=[f.C,f.F].some(x=>f.dir && vote(x)===-f.dir);
+    const strong=f.dir!==0 && pressure>=60 && f.volume>=1.2 && [f.C,f.F].some(supports) && !opposition;
+    const flip=counter && strong && (f.retrace>=50 && Math.sign(f.recent)===f.dir || m.retrace>=50 && Math.sign(m.recent)===f.dir || m.dir===f.dir);
+    const confirmed=flip && m.dir===f.dir && f.range===f.dir;
+    const tired=f.dir && f.pace==='Slowing' && pressure!=null && pressure<=40 && f.volume>=1.2 && opposition;
+    let title=patterns[frames.map(x=>x.dir).join(',')] || (f.dir?('The 5-minute price is '+(f.dir>0?'up':'down')+' with limited longer-term agreement'):'No clear 5-minute direction');
+    if(flip)title=(confirmed?'Confirmed short-term ':'Possible ')+(f.dir>0?'upward':'downward')+' reversal against the hourly move';
+    if(tired)title=f.dir>0?'The rise is slowing as sellers take control':'The decline is slowing as buyers take control';
+    if(!ready){
+      stableV=candidateV=null;
+      title=f.full?'Preliminary · '+title:'Building the five-minute assessment';
+    }
+    else {
+      if(!stableV && (flip||tired)) {stableV='pending'; previousV=t-1;}
+      const state=settleV([band?side:0,band,title].join('~'),t,flip?30:tired?20:15).split('~');
+      title=candidateV?'Direction under review':state[2];
+    }
+    let evidence=25*agreement+20*agree('B')+20*participation+15*agree('C')+15*agree('F')+(!candidateV&&t-sinceV>=15?5:0);
+    if(!finite(c.coinbase_30s)&&!finite(c.perp_net_30s))evidence=Math.min(59,evidence);
+    if(opposition || f.volume==null || f.volume<.8 || coverage<85 || !finite(c.coinbase_30s)||!finite(c.perp_net_30s))evidence=Math.min(79,evidence);
+    const strength=!ready||!dir||candidateV?'Inconclusive':evidence>=80?'Strong':evidence>=60?'Moderate':evidence>=40?'Weak':'Inconclusive';
+    const description=!ready?'Preliminary':candidateV?'Pending':!dir?'Mixed':bands[band]+(dir>0?' bullish':' bearish');
+    const active=/^(SHOCK|EARLY|EXPANSION)/.test(d.phase);
+    const a=d.moves[30],b=d.moves[90],v=d.vol_scale||1;
+    const near=finite(a)&&Math.max(Math.abs(a)/CFG.early_30s,Math.sign(a)*(b||0)/CFG.early_90s)>=.7*v;
+    const building=near && a!==0 && d.pressure!=null && (a>0?d.pressure:100-d.pressure)>=60 && Math.max(d.speed,d.volume)>=1.2;
+    const phase=active?d.phase:d.phase==='Activity easing'?'Fading':d.trigger_window?'Developing · '+d.phase:building?'Building '+(a>0?'upward':'downward'):d.phase;
+    const summary=description+(ready?' · '+vf(score,'',1)+'/100':'')+'   ·   Evidence '+strength.toLowerCase()+'   ·   Directional inputs '+vf(coverage,'%',1);
+    const frameText=frames.map(x=>x.label+'   '+(x.estimated?'≈ ':'')+vp(x.move)+'\n'+(x.full?x.pace+(x.dir&&vote(x.B)===-x.dir?' · opposing flow':''):x.estimated?'Price estimate only':'Collecting'));
+    const flow=f.share==null?'Five-minute spot flow is still collecting.':(f.share>=55?'Buyers initiated '+vf(f.share,'%',1):f.share<=45?'Sellers initiated '+vf(100-f.share,'%',1):'Buying and selling were balanced')+' of five-minute spot volume.'.replace(/^ of/,f.share>45&&f.share<55?' in':' of');
+    const activity=f.volume==null?'The prior five-minute baseline is incomplete.':'Volume was '+vf(f.volume,'×')+' and trade speed '+vf(f.speed,'×')+' versus the preceding five minutes.'+(f.volume<.8?' Participation was weak.':'');
+    const venue=(name,x)=>name+(x==null?' is collecting or unavailable':vote(x)>0?' points up':vote(x)<0?' points down':' is balanced');
+    const micro=d.pressure==null?'':(' In the last 30 seconds, '+(d.pressure>=55?'buyers initiated '+vf(d.pressure,'%',0):d.pressure<=45?'sellers initiated '+vf(100-d.pressure,'%',0):'neither side dominated')+(d.pressure>45&&d.pressure<55?'.':' of spot volume.'));
+    const clash=frames.filter(x=>x.dir && (vote(x.C)===-x.dir || vote(x.F)===-x.dir || vote(x.B)===-x.dir)).map(x=>x.label);
+    const conflict=clash.length?' Price and trading evidence disagree over '+clash.join(' and ')+'.':'';
+    const risk=counter?' The latest five minutes run against the hour.':f.volume!=null && f.volume<.8?' Low volume makes the move less convincing.':opposition?' Wait for exchange agreement.':'';
+    const missing=frames.filter(x=>x.C==null||x.F==null).map(x=>x.label);
+    const pending=missing.length?' Exchange history incomplete for '+missing.join(', ')+'.':'';
+    const why=flow+' '+activity+' '+venue('Five-minute Coinbase',f.C)+' and '+venue('futures flow',f.F)+'.'+conflict+micro+(f.oi!=null?' Open interest changed '+vp(f.oi)+' over about five minutes.':'')+(f.count>0?' '+f.count+' liquidation reports arrived in five minutes.':'')+pending;
+    const shortTerm=finite(a)&&finite(b)?(a*b<0?'The latest 30 seconds oppose the 90-second move. ':Math.abs(a)>=.05&&Math.abs(a)>Math.abs(b)*.6?'Most of the 90-second move came in the last 30 seconds. ':''):'';
+    const watch=shortTerm+(!f.full?'Wait for five minutes of continuous price history.':(f.range?'Watch whether price holds '+(f.range>0?'above '+vf(f.hi):'below '+vf(f.lo))+' USDT.':'Watch for a move above '+vf(f.hi)+' or below '+vf(f.lo)+' USDT.')+risk+(strong?' Watch for a loss of volume or a turn in exchange flow.':' Look for 1.2× volume and support from another exchange.'));
+    const last=alertHistory.find(x=>x.level>0&&x.ts<=t);
+    const status=active||!finite(a)?'':(d.pressure==null?'':Math.max(d.pressure,100-d.pressure)<CFG.dominance_percent?' · Below spot pressure threshold':Math.max(d.speed,d.volume)<CFG.activity_multiple?' · Activity below Early threshold':'');
+    const note='Radar · '+phase+status+' · '+(c.coinbase_30s==null&&c.perp_net_30s==null?'Spot only':d.venue_confirm||'Waiting')+' · 30s '+vp(a)+' · 90s '+vp(b)+(last?' · Last alarm '+last.dir+' '+Math.floor((t-last.ts)/60)+' min ago':'')+' · '+fmtSGT(t)+' SGT';
+    const context='Current 30s activity '+vf(d.speed==null&&d.volume==null?null:Math.max(d.speed??0,d.volume??0),'×')+' · pressure '+vf(d.pressure,'%',1)+' buy · '+(c.source||'Futures')+' net '+vf(c.perp_net_30s,' BTC')+' · OI source '+(c.oiSrc||'—')+'.';
+    return [(active?phase+' · ':'')+title,summary,...frameText,why,watch,note,context+'\n'+frames.map(x=>x.detail).join('\n\n')];
+  }
+  function showVerdict(d,t){
+    const result=verdictV(d,t);
+    result.forEach((value,i)=>{if(el('ver'+i).textContent!==value)put('ver'+i,value);});
+    packetV=result.join('\n');
   }
 
   function appendTick(buffer, tick) {
     if (buffer.length && tick[0] - buffer[buffer.length - 1][0] >= 10) buffer.length = 0;
+    if(!buffer.length){
+      if(buffer===cb) coinV.length=0;
+      else flowV.length=reportsV.length=0;
+    }
+    if(buffer===perp){ rollingVol+=tick[1]; rollingNet+=tick[2]; }
     buffer.push(tick);
   }
 
@@ -943,9 +1167,10 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
               return;
             }
             appendTick(perp, [now, qty, qty * (y.m ? -1 : 1)]);
-          } else if (y.e === 'forceOrder') liq.push(now);
+          } else if (y.e === 'forceOrder') reportV(now,y.o?.S?.toLowerCase(),y.o?.z,y.o?.ap);
         } else {
           if (x.arg?.channel === 'liquidation-orders' && x.event) {
+            reportsV.length=0;
             liquidationStart = x.event === 'subscribe' ? now : null;
             liq.length = 0;
           }
@@ -964,7 +1189,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
             for (const item of x.data) {
               if (item.instId !== 'BTC-USDT-SWAP') continue;
               const det = item.details && item.details.length ? item.details : [item];
-              for (let k = 0; k < det.length; k++) liq.push(now);
+              for (const fill of det) reportV(now,fill.side,Number(fill.sz)*0.01,fill.bkPx);
             }
           }
         }
@@ -1006,6 +1231,9 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
       if (Number.isFinite(v) && v > 0) {
         const gap = sampledAt - previousTime;
         if (src !== prevSrc || gap < 55 || gap > 80) prev = null;
+        if(prev===null)oiV.length=0;
+        oiV.push([sampledAt,v]);
+        if(oiV.length>70)oiV.shift();
         prevSrc = src;
         previousTime = sampledAt;
         aux.oiTime = sampledAt;
@@ -1014,6 +1242,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
         aux.oi = prev ? `${((v / prev - 1) * 100 >= 0 ? '+' : '')}${((v / prev - 1) * 100).toFixed(2)}%` : 'Sampling';
         prev = v;
       } else {
+        oiV.length=0;
         prevSrc = null;
         aux.oiTime = aux.oiSrc = aux.oiGap = null;
         prev = null;
@@ -1223,6 +1452,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
         coinAge: messageAge(cb.at(-1)?.[0]),
         futuresAge: messageAge(perp.at(-1)?.[0])
       };
+      captureV(t,metricContext);
       if (!fresh) {
         if (spot.last) resetSpot();
         renderUI(t, { phase: 'Waiting for fresh spot data', moves: {}, seconds: detector.rows.length, metricContext }, 'OFFLINE');
@@ -1233,7 +1463,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
         if (t === prevT) return;
         if (t < prevT) detector.reset();
         if (t - prevT > 1 && t - prevT <= 5) {
-          for (let k = prevT + 1; k < t; k++) detector.seedRow([k, detector.rows[detector.rows.length - 1][1], 0, 0, 0]);
+          for (let k = prevT + 1; k < t; k++) detector.seedRow(Object.assign([k, detector.rows[detector.rows.length - 1][1], 0, 0, 0],{gapV:true}));
         }
       }
       const row = [t, spot.p, spot.q || 0, spot.b || 0, spot.n || 0];
@@ -1301,7 +1531,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
     const groups = inputGroups(lastObs, lastNowSec);
     const count = groups.reduce((n, [,rows]) => n + rows.length, 0);
     const linesOut = [
-      '=== BTC EXPANSION RADAR V2.8 · AI DATA PACKET ===',
+      '=== BTC EXPANSION RADAR V3.0 · AI DATA PACKET ===',
       count + ' metrics · Browser snapshot · SGT (UTC+8)',
       'Input | Current metric | Source or calculation',
       'Collecting and unavailable readings are missing data. ≈ marks an estimate. Alarm history covers up to 200 saved browser events.'
@@ -1310,6 +1540,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
       linesOut.push('', '[' + group.toUpperCase() + ']');
       for (const row of rows) linesOut.push(row.join(' | '));
     }
+    linesOut.push('', '[MARKET VERDICT · experimental, not a probability]',packetV);
     const recent = alertHistory.filter(r => r.ts <= lastNowSec).slice(0, 5);
     linesOut.push('', '[RECENT EVENTS · ' + recent.length + ']');
     if (!recent.length) {
