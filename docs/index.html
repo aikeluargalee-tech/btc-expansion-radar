@@ -155,14 +155,31 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
 #range-detail>summary{padding:0;font-size:16px}
 #range-detail[open]>summary{margin-bottom:16px}
 @media(max-width:640px){#market-view{padding:15px}.frames{gap:5px}.frames>div{padding:9px 3px;text-align:center}.frames small{font-size:12px}.frames strong{font-size:clamp(12px,3.45vw,16px)}.tf-notes{grid-template-columns:1fr;gap:9px}.tf-notes strong{display:inline;margin-right:5px}}
+#metrics-view{max-width:100%}
+#metrics-view h1{font-size:clamp(24px,4vw,36px);margin-top:0}
+#metrics-view p{color:#bed2e0}
+#input-metrics-table th,#input-metrics-table td{white-space:normal;text-align:left;padding:9px 10px;vertical-align:top}
+#input-metrics-table th[scope=row]{font-weight:550;text-transform:none;letter-spacing:0;color:#e1edf5}
+#input-metrics-table .metric-group th{background:#193148;color:#9eead7;font-weight:650}
+#input-metrics-table td:nth-child(2){font-variant-numeric:tabular-nums;color:#a9e5d5}
+@media(max-width:640px){#input-metrics-table th,#input-metrics-table td{padding:7px 5px;font-size:12px;overflow-wrap:anywhere}}
 </style>
 <main id="dashboard">
 <header>
   <div class="brand"><b>₿</b> BTC Expansion Radar <small>V2.8</small></div>
-  <div class="row"><small id="time"></small><span id="health" class="warn">CONNECTING</span></div>
+  <div class="row"><a class="btn" id="inputs-link" href="?view=inputs">Inputs &amp; Metrics</a><a class="btn" id="dashboard-link" href="./" hidden>Dashboard</a><small id="time"></small><span id="health" class="warn">CONNECTING</span></div>
 </header>
 <div id="warning" hidden></div>
-<div class="grid">
+<section id="metrics-view" hidden aria-labelledby="inputs-title">
+  <h1 id="inputs-title" tabindex="-1">Inputs &amp; Metrics</h1>
+  <p>Live readings, calculation windows, and alert thresholds used by the radar. Unavailable readings appear explicitly so they can be distinguished from zero.</p>
+  <div class="table-wrap">
+    <table id="input-metrics-table">
+      <thead><tr><th scope="col">Input</th><th scope="col">Current metric</th><th scope="col">Source or calculation</th></tr></thead>
+    </table>
+  </div>
+</section>
+<div class="grid" id="dashboard-grid">
   <section class="full" id="market-view">
     <h2>Bitcoin · Market verdict</h2>
     <div id="tf-title">Comparing three timeframes</div>
@@ -1208,6 +1225,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
     }
     renderSummary(nowSec);
     renderCompanion(lastObs);
+    if (!metricsView.hidden) renderInputMetrics(lastObs, nowSec);
   }
 
   function appendTick(buffer, tick) {
@@ -1434,6 +1452,164 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
   }
 
   let lastSec = 0;
+  const metricsView = el('metrics-view');
+  const metricCells = new Map();
+
+  function renderInputMetrics(d, nowSec) {
+    const ctx = d?.metricContext ?? {};
+    const moves = d?.moves ?? {};
+    const fmt = (n, unit, digits = 2) => Number.isFinite(n) ? n.toFixed(digits) + unit : 'Unavailable';
+    const ret = n => Number.isFinite(n) ? (n > 0 ? '+' : '') + fmt(n, '%', 3) : 'Unavailable';
+    const rows = detector.rows;
+    const lastPrice = rows.at(-1)?.[1];
+    const hasSpot = Number.isFinite(d?.price) && d.health !== 'OFFLINE';
+    const priorPrice = seconds => hasSpot ? rows.at(-1 - seconds)?.[1] : undefined;
+    const prev30 = priorPrice(30), prev60 = priorPrice(60), prev15m = priorPrice(900);
+    const recentRange = hasSpot && rows.length >= horizon + 1 ? rows.slice(-horizon - 1, -30).map(row => row[1]) : [];
+    const prev5m = priorPrice(300);
+    const retracement = Number.isFinite(prev5m) && Number.isFinite(prev15m) && prev5m !== prev15m &&
+      Math.sign(lastPrice - prev5m) === -Math.sign(prev5m - prev15m) ?
+      100 * Math.abs((lastPrice - prev5m) / (prev5m - prev15m)) : null;
+    const scale = d?.vol_scale;
+    const shockScale = scale == null ? null : Math.min(scale, CFG.shock_scale_max);
+    const activity = [d?.speed, d?.volume].filter(Number.isFinite);
+    const hasFutures = Number.isFinite(ctx.perp_vol_30s) && ctx.perp_vol_30s > 0 && Number.isFinite(ctx.perp_net_30s);
+    const futBuy = hasFutures ? 50 + 50 * ctx.perp_net_30s / ctx.perp_vol_30s : null;
+    const last = alertHistory.find(r => r.level > 0);
+    const alarms = after => alertHistory.filter(r => r.level > 0 && r.ts >= after && r.ts <= nowSec);
+    const counts = (items, field, value) => items.filter(r => r[field] === value).length;
+    const day = alarms(nowSec - 86400), week = alarms(nowSec - 604800);
+    const cooldown = side => {
+      const sent = detector.state.sent[String(side)];
+      return sent ? Math.max(0, CFG.cooldown_minutes * 60 - Math.max(0, nowSec - sent[1])) : 0;
+    };
+    const pending = 'Unavailable';
+    const groups = [
+      ['Data quality', [
+        ['Snapshot time', d ? fmtSGT(nowSec, true) + ' SGT (UTC+8)' : 'Waiting for first sample', 'Browser clock at the processed sample'],
+        ['Spot feed status', d?.health ?? 'Connecting', 'Binance Spot'],
+        ['Last spot message age', fmt(ctx.spotAge, ' s', 1), 'Time since the browser received a valid trade'],
+        ['Last Coinbase message age', fmt(ctx.coinAge, ' s', 1), 'Time since the browser received a retained Coinbase tick'],
+        ['Last futures message age', fmt(ctx.futuresAge, ' s', 1), 'Time since the browser received a retained futures trade'],
+        ['Spot history available', hasSpot ? fmt(Math.max(0, d.seconds - 1), ' s', 0) : pending, 'Contiguous history available to the radar'],
+        ['Hourly reference', moves[3600] != null ? 'One-second samples' : d?.hourEstimate != null ? 'Estimated' : pending, 'Nearest Binance minute open within 30 seconds when an exact reference is missing'],
+      ]],
+      ['Price and momentum', [
+        ['BTC/USDT spot price', fmt(d?.price, ' USDT'), 'Binance Spot · last sample'],
+        ...[[30,'30 seconds'],[60,'60 seconds'],[90,'90 seconds'],[300,'5 minutes'],[900,'15 minutes'],[3600,'1 hour']].map(([seconds,label]) =>
+          ['Price change · ' + label, seconds === 3600 && moves[seconds] == null && d?.hourEstimate != null ? '≈ ' + ret(d.hourEstimate) : ret(moves[seconds]), 'Return from the earlier price to the latest sample']),
+        ['Preceding 30-second move', prev30 && prev60 ? ret(100 * (prev30 / prev60 - 1)) : pending, 'From 60 seconds ago to 30 seconds ago'],
+        ['Price 5 minutes earlier', fmt(prev5m, ' USDT'), 'Reference for undoing the latest 5-minute move'],
+        ['Price 15 minutes earlier', fmt(prev15m, ' USDT'), 'Reference for undoing the latest 15-minute move'],
+        ['Previous 10-minute move retraced', fmt(retracement, '%', 1), 'Latest 5-minute reversal as a share of the preceding 10-minute price move'],
+        ['Companion range low', fmt(recentRange.length ? Math.min(...recentRange) : null, ' USDT'), 'Selected ' + horizon / 60 + '-minute window, excluding the most recent 30 seconds'],
+        ['Companion range high', fmt(recentRange.length ? Math.max(...recentRange) : null, ' USDT'), 'Same sampled window as the range low'],
+        ['Price versus earlier range', recentRange.length ? lastPrice > Math.max(...recentRange) ? 'Above' : lastPrice < Math.min(...recentRange) ? 'Below' : 'Inside' : pending, 'Current spot sample compared with the range above'],
+      ]],
+      ['Activity and exchange context', [
+        ['Aggressive buying', fmt(d?.pressure, '%', 1), 'Share of Binance spot volume initiated by buyers · 30s'],
+        ['Aggressive selling', fmt(Number.isFinite(d?.pressure) ? 100 - d.pressure : null, '%', 1), 'Share of Binance spot volume initiated by sellers · 30s'],
+        ['Trade speed', fmt(d?.speed, '×'), '30s trade rate relative to preceding baseline'],
+        ['Spot volume', fmt(d?.volume, '×'), '30s BTC volume rate relative to preceding baseline'],
+        ['Activity used by radar', fmt(activity.length ? Math.max(...activity) : null, '×'), 'Larger of trade speed and spot volume'],
+        ['Coinbase price change', ret(ctx.coinbase_30s), 'Coinbase BTC/USD · 30s'],
+        ['Futures source', aux.futures_src ?? pending, 'Current futures connection'],
+        ['Futures net flow', fmt(ctx.perp_net_30s, ' BTC', 1), 'Buyer-initiated minus seller-initiated volume · 30s'],
+        ['Futures total volume', fmt(ctx.perp_vol_30s, ' BTC', 1), 'Buyer- plus seller-initiated volume · 30s'],
+        ['Futures taker buy share', fmt(futBuy, '%', 1), '30s · calculated from total and net futures volume'],
+        ['Futures taker sell share', fmt(futBuy == null ? null : 100 - futBuy, '%', 1), 'Complement of futures taker buy share'],
+        ['Liquidation reports', aux.liq ?? pending, 'Reports received during the last 30s'],
+        ['Open interest change', aux.oi ?? pending, 'Change between consecutive polls about one minute apart'],
+      ]],
+      ['Alert rules and readiness', [
+        ['Radar phase', d?.phase ?? 'Connecting', 'Current detector assessment'],
+        ['Exchange confirmation', d?.venue_confirm ?? pending, 'Current venue gate result or waiting state'],
+        ['Venue mode', CFG.venue_confirm_mode.toUpperCase(), 'Configured auxiliary venue requirement'],
+        ['Spot volatility', fmt(d?.vol_30s, '%', 3), 'Root mean square of sampled 30s price changes'],
+        ['Volatility multiplier', fmt(scale, '×'), 'Scales Early and Expansion price thresholds'],
+        ['Shock multiplier', fmt(shockScale, '×'), 'Volatility multiplier capped for Shock'],
+        ...[['Early · 30s','early_30s',scale],['Early · 90s','early_90s',scale],
+          ['Expansion · 90s','expansion_90s',scale],['Expansion · 5m','expansion_5m',scale],
+          ['Shock · 30s','shock_30s',shockScale],['Shock · 90s','shock_90s',shockScale]]
+          .map(([label,key,multiplier]) => ['Price threshold · ' + label, fmt(multiplier == null ? null : CFG[key] * multiplier, '%', 3), 'Effective price move required at the current scale']),
+        ['Spot pressure threshold', fmt(CFG.dominance_percent, '%', 0), 'Required direction for Early and Expansion'],
+        ['Trade activity threshold', fmt(CFG.activity_multiple, '×'), 'Required for Early'],
+        ['Coinbase confirmation threshold', fmt(Number.isFinite(moves[30]) ? Math.max(CFG.cb_min_move, CFG.cb_min_ratio * Math.abs(moves[30])) : null, '%', 3), 'Directional agreement check for regular alerts'],
+        ['Futures dominance threshold', fmt(CFG.fut_min_dominance, '%', 0), 'Directional taker share used by the venue check'],
+        ['Consecutive qualifying checks', hasSpot ? Math.abs(detector.streak) + (detector.streak > 0 ? ' up' : detector.streak < 0 ? ' down' : '') : pending, 'Regular alerts require 3 checks in the same direction'],
+      ]],
+      ['Alarm delivery and history', [
+        ['Browser sound', audioCtx?.state === 'running' ? 'Armed' : 'Off', 'Current tab audio status'],
+        ['Up repeat cooldown', fmt(cooldown(1), ' s', 0), 'Time remaining for the up direction'],
+        ['Down repeat cooldown', fmt(cooldown(-1), ' s', 0), 'Time remaining for the down direction'],
+        ['24-hour alarm count', String(day.length), counts(day, 'level', 1) + ' Early · ' + counts(day, 'level', 2) + ' Expansion · ' + counts(day, 'level', 3) + ' Shock'],
+        ['7-day alarm count', String(week.length), counts(week, 'side', 1) + ' up · ' + counts(week, 'side', -1) + ' down'],
+        ['Latest alarm', last ? last.label + ' ' + last.dir : 'None recorded', last ? fmtSGT(last.ts, true) + ' SGT' : 'Recorded in this browser'],
+        ['Latest alarm price', fmt(last?.price, ' USDT'), 'Spot at the trigger'],
+        ['Latest alarm move', ret(last?.move_pct), last?.move_window ? last.move_window + 's trigger window' : pending],
+        ['Latest alarm venue result', last?.venue_confirm || pending, 'Exchange confirmation at the time of the alarm'],
+        ['Latest alarm volatility scale', fmt(last?.vol_scale, '×'), 'Recorded at the trigger'],
+        ['Latest alarm sound outcome', last?.delivery || pending, 'Outcome recorded when browser audio was attempted'],
+      ]],
+    ];
+
+    const table = el('input-metrics-table');
+    for (const [group, inputs] of groups) {
+      if (!metricCells.has(group)) {
+        const body = document.createElement('tbody');
+        const heading = document.createElement('tr');
+        const headingCell = document.createElement('th');
+        headingCell.scope = 'rowgroup';
+        headingCell.colSpan = 3;
+        headingCell.textContent = group;
+        heading.className = 'metric-group';
+        heading.append(headingCell);
+        body.append(heading);
+        const cells = inputs.map(([name]) => {
+          const row = document.createElement('tr');
+          const label = document.createElement('th');
+          label.scope = 'row';
+          label.textContent = name;
+          const value = document.createElement('td');
+          const basis = document.createElement('td');
+          row.append(label, value, basis);
+          body.append(row);
+          return [value, basis];
+        });
+        table.append(body);
+        metricCells.set(group, cells);
+      }
+      inputs.forEach(([, value, basis], i) => {
+        const [valueCell, basisCell] = metricCells.get(group)[i];
+        if (valueCell.textContent !== value) valueCell.textContent = value;
+        if (basisCell.textContent !== basis) basisCell.textContent = basis;
+      });
+    }
+  }
+
+  function showDashboardView() {
+    const viewingMetrics = new URLSearchParams(location.search).get('view') === 'inputs';
+    metricsView.hidden = !viewingMetrics;
+    el('dashboard-grid').hidden = viewingMetrics;
+    el('inputs-link').hidden = viewingMetrics;
+    el('dashboard-link').hidden = !viewingMetrics;
+    document.title = viewingMetrics ? 'Inputs & Metrics · BTC Expansion Radar' : 'BTC Trading Companion · Bitcoin Expansion Radar';
+    if (viewingMetrics) renderInputMetrics(lastObs, lastNowSec);
+  }
+
+  for (const id of ['inputs-link', 'dashboard-link']) {
+    el(id).addEventListener('click', event => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      history.pushState(null, '', event.currentTarget.href);
+      showDashboardView();
+      window.scrollTo(0, 0);
+      el(metricsView.hidden ? 'inputs-link' : 'inputs-title').focus();
+    });
+  }
+  window.addEventListener('popstate', showDashboardView);
+  showDashboardView();
+
   function startSampling() {
     setInterval(() => {
       const now = Date.now() / 1000;
@@ -1442,9 +1618,16 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
       const fresh = spot.last && now >= spot.last && now - spot.last < 10;
       lastSec = t;
       const ctx = updateContext(now);
+      const messageAge = timestamp => Number.isFinite(timestamp) && timestamp <= now ? now - timestamp : null;
+      const metricContext = {
+        ...ctx,
+        spotAge: messageAge(spot.last),
+        coinAge: messageAge(cb.at(-1)?.[0]),
+        futuresAge: messageAge(perp.at(-1)?.[0])
+      };
       if (!fresh) {
         if (spot.last) resetSpot();
-        renderUI(t, { phase: 'Waiting for fresh spot data', moves: {}, seconds: detector.rows.length }, 'OFFLINE');
+        renderUI(t, { phase: 'Waiting for fresh spot data', moves: {}, seconds: detector.rows.length, metricContext }, 'OFFLINE');
         return;
       }
       if (detector.rows.length) {
@@ -1485,7 +1668,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
         saveJson(ALERTS_KEY, alertHistory);
         saveJson(STATE_KEY, detector.state);
       }
-      renderUI(t, d, d.seconds >= 150 ? 'LIVE' : 'WARMING UP');
+      renderUI(t, { ...d, metricContext }, d.seconds >= 150 ? 'LIVE' : 'WARMING UP');
     }, 250);
   }
 
