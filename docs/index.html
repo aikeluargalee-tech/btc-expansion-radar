@@ -176,12 +176,30 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
 #ver8{white-space:pre-line;font-size:14px;color:#c1d8e5}
 @media(max-width:650px){.vframes{grid-template-columns:1fr;gap:5px}.vframes div{padding:8px}}
 @media(max-width:640px){#input-metrics-table th,#input-metrics-table td{padding:7px 5px;font-size:12px;overflow-wrap:anywhere}}
+#scope-notice{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;padding:16px 18px;background:#0b1a28;border-color:#2b4760}
+.scope-col{padding:10px 14px;border-radius:10px;background:#0e2133;font-size:14px;line-height:1.5;color:#d6e6f4}
+.scope-is{border-left:3px solid #55e1bb}
+.scope-not{border-left:3px solid #ffd078}
+.scope-col strong{display:block;font-size:13px;text-transform:uppercase;letter-spacing:.9px;margin-bottom:4px}
+.scope-is strong{color:#7eead0}
+.scope-not strong{color:#ffd078}
+@media(max-width:700px){#scope-notice{grid-template-columns:1fr;padding:12px}}
 </style>
 <main id="dashboard">
 <header>
   <div class="brand"><b>₿</b> BTC Expansion Radar <small>V3.0</small></div>
   <div class="row"><small id="time"></small><span id="health" class="warn">CONNECTING</span></div>
 </header>
+<section id="scope-notice" aria-label="What this tool is and is not">
+  <div class="scope-col scope-is">
+    <strong>What this IS</strong>
+    A read-only, real-time Bitcoin early-confirmation radar and smoke alarm that tracks rapid price moves, order flow, and cross-exchange activity <b>after a move has started</b>, and lets you copy live numbers for AI review.
+  </div>
+  <div class="scope-col scope-not">
+    <strong>What this is NOT</strong>
+    It does <b>not</b> predict breakouts before price moves, does <b>not</b> output calibrated breakout probabilities, does <b>not</b> give trading advice or place orders, and <b>cannot</b> wake you up when this browser tab is closed or your screen is locked.
+  </div>
+</section>
 <div id="warning" hidden></div>
   <section id="chart-box">
     <h2>BTC / USDT · Binance Spot</h2>
