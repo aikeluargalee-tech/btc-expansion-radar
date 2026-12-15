@@ -1481,7 +1481,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
   const metricsView = el('metrics-view');
   const metricCells = new Map();
 
-  function renderInputMetrics(d, nowSec) {
+  function inputGroups(d, nowSec) {
     const ctx = d?.metricContext ?? {};
     const moves = d?.moves ?? {};
     const fmt = (n, unit, digits = 2) => Number.isFinite(n) ? n.toFixed(digits) + unit : 'Unavailable';
@@ -1581,6 +1581,11 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
       ]],
     ];
 
+    return groups;
+  }
+
+  function renderInputMetrics(d, nowSec) {
+    const groups = inputGroups(d, nowSec);
     const table = el('input-metrics-table');
     for (const [group, inputs] of groups) {
       if (!metricCells.has(group)) {
@@ -1741,53 +1746,20 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
   }
 
   function buildAiPacket() {
-    const d = lastObs || {};
-    const mv = Object.assign({}, d.moves || {});
-    if (mv['3600'] == null && d.price) mv['3600'] = d.hourEstimate;
-    const fmtPct = v => v == null ? 'n/a' : `${v > 0 ? '+' : ''}${Number(v).toFixed(3)}%`;
-    const fmtMul = v => v == null ? 'n/a' : `${Number(v).toFixed(2)}x`;
-    const actVal = (d.speed != null || d.volume != null) ? Math.max(d.speed || 0, d.volume || 0) : null;
-    const scale = Number(d.vol_scale ?? 1.0);
-    const sScale = Math.min(scale, CFG.shock_scale_max);
-    const e30 = (CFG.early_30s * scale).toFixed(2);
-    const e90 = (CFG.early_90s * scale).toFixed(2);
-    const x90 = (CFG.expansion_90s * scale).toFixed(2);
-    const x5m = (CFG.expansion_5m * scale).toFixed(2);
-    const s30 = (CFG.shock_30s * sScale).toFixed(2);
-    const s90 = (CFG.shock_90s * sScale).toFixed(2);
-    const nowSec = lastNowSec || Math.floor(Date.now() / 1000);
-    const s24 = nowSec - 86400, s7 = nowSec - 7 * 86400;
-    const alarms24 = alertHistory.filter(r => r.level > 0 && r.ts >= s24);
-    const alarms7 = alertHistory.filter(r => r.level > 0 && r.ts >= s7);
-    const last = alertHistory.find(r => r.level > 0);
-    const recent = alertHistory.slice(0, 5);
-    const rem = key => {
-      const entry = detector.state.sent[key];
-      return entry ? Math.max(0, CFG.cooldown_minutes * 60 - Math.max(0, nowSec - entry[1])) : 0;
-    };
+    const groups = inputGroups(lastObs, lastNowSec);
+    const count = groups.reduce((n, [,rows]) => n + rows.length, 0);
     const linesOut = [
-      `=== BTC EXPANSION RADAR V2.8 · AI DATA PACKET ===`,
-      `Timestamp: ${fmtSGT(nowSec, true)} SGT | Source: Browser Viewer (GitHub Pages)`,
-      `Health: ${d.health || 'n/a'} | Phase: ${d.phase || 'n/a'} | Spot History: ${Math.min(3600, Math.max(0, (d.seconds || 1) - 1))}s`,
-      ``,
-      `[PRICE & MOVES]`,
-      `BTC/USDT Spot: ${d.price != null ? Number(d.price).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : 'n/a'}`,
-      `Moves: 30s ${fmtPct(mv['30'])} | 90s ${fmtPct(mv['90'])} | 5m ${fmtPct(mv['300'])} | 15m ${fmtPct(mv['900'])} | 1h ${d.hourEstimate != null ? 'approx. ' : ''}${fmtPct(mv['3600'])}`,
-      ``,
-      `[30-SECOND ORDER FLOW & CROSS-VENUE CONTEXT]`,
-      `Aggressive Buying: ${d.pressure == null ? 'n/a' : `${d.pressure.toFixed(0)}%`} | Trade Speed: ${fmtMul(d.speed)} | Spot Volume: ${fmtMul(d.volume)} | Activity (max speed/vol): ${fmtMul(actVal)}`,
-      `Coinbase 30s: ${aux.coin || 'n/a'} | Futures Net Flow (${aux.futures_src || 'Auto'}): ${aux.perp || 'n/a'} | Liquidations 30s: ${aux.liq || 'n/a'} | Open Interest 1m: ${aux.oi || 'n/a'}`,
-      ``,
-      `[V2 REGIME & TRIGGER READINESS]`,
-      `Vol Scale: ${scale.toFixed(2)}x (sigma_30s=${d.vol_30s == null ? 'n/a' : `${Number(d.vol_30s).toFixed(3)}%`}) | Venue Gate (${CFG.venue_confirm_mode.toUpperCase()}): ${d.venue_confirm || 'n/a'} (fail-open if aux offline -> falls back to live venue or Spot only)`,
-      `Active Thresholds: Early >=${e30}%/30s or ${e90}%/90s | Exp >=${x90}%/90s or ${x5m}%/5m | Shock >=${s30}%/30s or ${s90}%/90s`,
-      `Filters: Taker >=${CFG.dominance_percent}% | Activity >=${CFG.activity_multiple}x | Cooldowns: UP ${fmtCd(rem('1'))}, DOWN ${fmtCd(rem('-1'))}`,
-      ``,
-      `[ALERT SUMMARY & RECENT ALERTS]`,
-      `24h Alarms: ${alarms24.length} (Early ${alarms24.filter(r => r.level === 1).length}, Exp ${alarms24.filter(r => r.level === 2).length}, Shock ${alarms24.filter(r => r.level === 3).length}) | 7d Alarms: ${alarms7.length} (UP ${alarms7.filter(r => r.side > 0).length}, DOWN ${alarms7.filter(r => r.side < 0).length})`,
-      `Last Alert: ${last ? `${last.time_sgt || fmtSGT(last.ts, true)} SGT | ${last.label} ${last.dir} @ ${last.price} (${last.move_pct != null ? `${last.move_pct > 0 ? '+' : ''}${Number(last.move_pct).toFixed(2)}% in ${last.move_window}s` : 'n/a'})` : 'None yet'}`,
-      `Recent Alerts (last ${recent.length}):`,
+      '=== BTC EXPANSION RADAR V2.8 · AI DATA PACKET ===',
+      count + ' metrics · Browser snapshot · SGT (UTC+8)',
+      'Input | Current metric | Source or calculation',
+      'Collecting and unavailable readings are missing data. ≈ marks an estimate. Alarm history covers up to 200 saved browser events.'
     ];
+    for (const [group, rows] of groups) {
+      linesOut.push('', '[' + group.toUpperCase() + ']');
+      for (const row of rows) linesOut.push(row.join(' | '));
+    }
+    const recent = alertHistory.filter(r => r.ts <= lastNowSec).slice(0, 5);
+    linesOut.push('', '[RECENT EVENTS · ' + recent.length + ']');
     if (!recent.length) {
       linesOut.push(`  (none)`);
     } else {
@@ -1800,7 +1772,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
 
   el('copy-packet-btn').addEventListener('click', async () => {
     const ok = await copyText(buildAiPacket());
-    put('copy-msg', ok ? 'Copied AI packet!' : 'Copy failed');
+    put('copy-msg', ok ? 'Copied AI packet with all metrics!' : 'Copy failed');
     setTimeout(() => { if (el('copy-msg').textContent.startsWith('Cop')) put('copy-msg', ''); }, 3000);
   });
 
