@@ -155,6 +155,8 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
 #range-detail>summary{padding:0;font-size:16px}
 #range-detail[open]>summary{margin-bottom:16px}
 @media(max-width:640px){#market-view{padding:15px}.frames{gap:5px}.frames>div{padding:9px 3px;text-align:center}.frames small{font-size:12px}.frames strong{font-size:clamp(12px,3.45vw,16px)}.tf-notes{grid-template-columns:1fr;gap:9px}.tf-notes strong{display:inline;margin-right:5px}}
+#inputs-chart:not(:empty){margin-bottom:16px}
+#inputs-copy{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 #metrics-view{max-width:100%}
 #metrics-view h1{font-size:clamp(24px,4vw,36px);margin-top:0}
 #metrics-view p{color:#bed2e0}
@@ -170,8 +172,12 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
   <div class="row"><a class="btn" id="inputs-link" href="?view=inputs">Inputs &amp; Metrics</a><a class="btn" id="dashboard-link" href="./" hidden>Dashboard</a><small id="time"></small><span id="health" class="warn">CONNECTING</span></div>
 </header>
 <div id="warning" hidden></div>
+<div id="inputs-chart"></div>
 <section id="metrics-view" hidden aria-labelledby="inputs-title">
-  <h1 id="inputs-title" tabindex="-1">Inputs &amp; Metrics</h1>
+  <div class="row">
+    <h1 id="inputs-title" tabindex="-1">Inputs &amp; Metrics</h1>
+    <div class="controls" id="inputs-copy"></div>
+  </div>
   <p>Live refers to Binance spot. Each additional feed needs its own history. Collecting means the window is incomplete. Unavailable means there is no usable reading. Alarm counts cover up to 200 saved events in this browser.</p>
   <div class="table-wrap">
     <table id="input-metrics-table">
@@ -281,7 +287,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
   </section>
   <section class="full" id="history-card">
     <div class="summary-head"><h2>Alert history <small>On this browser</small></h2>
-      <div class="controls"><button class="btn" id="export-csv-btn">Export CSV</button><button class="btn" id="copy-packet-btn">Copy AI Packet</button><span id="copy-msg" role="status"></span></div>
+      <div class="controls" id="dashboard-copy"><button class="btn" id="export-csv-btn">Export CSV</button><button class="btn" id="copy-packet-btn">Copy AI Packet</button><span id="copy-msg" role="status"></span></div>
     </div>
     <div class="kpis">
       <div class="kpi"><small>Alarms · 24 hours</small><strong id="kpi-24h">0</strong><span id="kpi-24h-sub"></span></div>
@@ -1620,8 +1626,13 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
     }
   }
 
+  const chartCard = el('chart-box');
+  const chartNext = chartCard.nextElementSibling;
   function showDashboardView() {
     const viewingMetrics = new URLSearchParams(location.search).get('view') === 'inputs';
+    if (viewingMetrics) el('inputs-chart').append(chartCard);
+    else el('dashboard-grid').insertBefore(chartCard, chartNext);
+    el(viewingMetrics ? 'inputs-copy' : 'dashboard-copy').append(el('copy-packet-btn'), el('copy-msg'));
     metricsView.hidden = !viewingMetrics;
     el('dashboard-grid').hidden = viewingMetrics;
     el('inputs-link').hidden = viewingMetrics;
@@ -1637,7 +1648,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
       history.pushState(null, '', event.currentTarget.href);
       showDashboardView();
       window.scrollTo(0, 0);
-      el(metricsView.hidden ? 'inputs-link' : 'inputs-title').focus();
+      el(metricsView.hidden ? 'inputs-link' : 'inputs-title').focus({preventScroll:true});
     });
   }
   window.addEventListener('popstate', showDashboardView);
