@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>BTC Trading Companion · Bitcoin Expansion Radar</title>
+<title>Inputs &amp; Metrics · BTC Expansion Radar</title>
 <meta name="description" content="Follow live Bitcoin price moves, buying pressure and recent highs and lows with plain-English explanations and browser alerts.">
 <style>
 *{box-sizing:border-box}
@@ -164,109 +164,15 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
 #input-metrics-table th[scope=row]{font-weight:550;text-transform:none;letter-spacing:0;color:#e1edf5}
 #input-metrics-table .metric-group th{background:#193148;color:#9eead7;font-weight:650}
 #input-metrics-table td:nth-child(2){font-variant-numeric:tabular-nums;color:#a9e5d5}
-@media(max-width:640px){#input-metrics-table th,#input-metrics-table td{padding:7px 5px;font-size:12px;overflow-wrap:anywhere}}
+.alarm-tools,.history-area{display:grid;gap:12px;margin:16px 0}.alarm-tools{display:flex;justify-content:flex-start}.alarm-tools .help{flex-basis:100%}#test-msg:empty{display:none}
+</style>
 </style>
 <main id="dashboard">
 <header>
   <div class="brand"><b>₿</b> BTC Expansion Radar <small>V2.8</small></div>
-  <div class="row"><a class="btn" id="inputs-link" href="?view=inputs">Inputs &amp; Metrics</a><a class="btn" id="dashboard-link" href="./" hidden>Dashboard</a><small id="time"></small><span id="health" class="warn">CONNECTING</span></div>
+  <div class="row"><small id="time"></small><span id="health" class="warn">CONNECTING</span></div>
 </header>
 <div id="warning" hidden></div>
-<div id="inputs-chart"></div>
-<section id="metrics-view" hidden aria-labelledby="inputs-title">
-  <div class="row">
-    <h1 id="inputs-title" tabindex="-1">Inputs &amp; Metrics</h1>
-    <div class="controls" id="inputs-copy"></div>
-  </div>
-  <p>Live refers to Binance spot. Each additional feed needs its own history. Collecting means the window is incomplete. Unavailable means there is no usable reading. Alarm counts cover up to 200 saved events in this browser.</p>
-  <div class="table-wrap">
-    <table id="input-metrics-table">
-      <thead><tr><th scope="col">Input</th><th scope="col">Current metric</th><th scope="col">Source or calculation</th></tr></thead>
-    </table>
-  </div>
-</section>
-<div class="grid" id="dashboard-grid">
-  <section class="full" id="market-view">
-    <h2>Bitcoin · Market verdict</h2>
-    <div id="tf-title">Comparing three timeframes</div>
-    <p id="tf-meaning">Waiting for fresh Bitcoin trades.</p>
-    <div class="frames">
-      <div><small>5 minutes</small><strong id="five">—</strong></div>
-      <div><small>15 minutes</small><strong id="fifteen">—</strong></div>
-      <div><small>1 hour</small><strong id="hour">—</strong></div>
-    </div>
-    <small id="tf-note"></small>
-    <div class="tf-notes">
-      <div><strong>What to watch</strong><span id="tf-watch">Waiting for price history.</span></div>
-      <div><strong>Risk</strong><span id="tf-risk">No assessment yet.</span></div>
-    </div>
-    <small class="help" id="tf-method" hidden>These prices update every second. The percentage recovered or given back compares the last 5 minutes with the previous 10 minutes.</small>
-  </section>
-  <section class="full" id="alert-summary-card">
-    <div class="overview">
-      <div>
-        <h2>Market status <span id="state-tag">Connecting</span></h2>
-        <div id="headline">Waiting for Bitcoin trades</div>
-        <p id="why">The first reading will appear when the price feed connects.</p>
-      </div>
-      <aside>
-        <strong id="kpi-status" class="warn">Sound off</strong>
-        <div class="controls">
-          <button class="btn arm-btn" id="arm-sound-btn">Arm Sound</button>
-          <button class="btn test-btn" id="test-alarm-btn">Test Alarm</button>
-        </div>
-        <small id="kpi-cd">Checking repeat alerts…</small>
-        <span class="help">Keep this tab open. Background tabs can pause. Test Alarm plays a sample and enables sound.</span>
-        <div id="test-msg" role="status"></div>
-      </aside>
-    </div>
-    <div><div class="checkhead"><h2>Early warning checks</h2><small id="check-help">Waiting for price and trading activity.</small></div>
-    <div id="checks"></div>
-    <div id="venue-note">Waiting for Coinbase and futures data…</div></div>
-    <details open>
-      <summary>Advanced settings &amp; live thresholds</summary>
-      <p id="cfg-line"></p>
-      <div class="readiness" id="readiness-bar"></div>
-      <small>Activity uses the larger increase in trade count or BTC volume versus the preceding baseline. Pressure is the share of BTC volume from buyers or sellers taking available orders. Early and Expansion need three consecutive directional checks. Shock uses a separate Coinbase check when available. A stronger alert can override the repeat timer.</small>
-    </details>
-  </section>
-  <section class="full" id="companion">
-    <details id="range-detail" open><summary>Explore price levels and momentum</summary>
-    <div class="split">
-      <h2>BTC Trading Companion · Detailed view</h2>
-      <div class="horizons" role="group" aria-label="Time window for guidance">
-        <button id="view5" aria-pressed="true">5 min</button>
-        <button id="view15" aria-pressed="false">15 min</button>
-        <button id="view60" aria-pressed="false">1 hour</button>
-      </div>
-    </div>
-    <div class="reading">
-      <div>
-        <strong id="outlook">Waiting for live prices</strong>
-        <div id="pace">Comparing the last two 30-second moves.</div>
-      </div>
-      <div id="range-wrap" hidden>
-        <div class="split"><small id="range-name">Recent range</small><strong id="now-price"></strong></div>
-        <div class="range-line"><span id="band"></span><i id="marker"></i></div>
-        <div class="split"><span id="low"></span><span id="high"></span></div>
-      </div>
-    </div>
-    <div class="playbook">
-      <div><h3>What to watch</h3><p id="watch">Waiting for a price range.</p></div>
-      <div><h3>What could change</h3><p id="change">Waiting for fresh trades.</p></div>
-      <div><h3>Risk to consider</h3><p id="risk">There is no current assessment.</p></div>
-    </div>
-    <small id="evidence"></small>
-    <details><summary>How to read this card</summary>
-      <div class="guide">
-        <div><strong>Direction</strong> The selected price change and the last 90 seconds must point the same way. Changes under 0.005% count as flat for this display. Pace compares the last 30 seconds with the preceding 30 seconds.</div>
-        <div><strong>Price levels</strong> The colored line spans the lowest and highest sampled prices from the start of your chosen window until 30 seconds ago. The white dot shows the latest price. The levels roll forward every second and can move even if price stays still.</div>
-        <div><strong>Confirmation</strong> The radar looks at buying and selling pressure, Coinbase and futures when available. A move outside the range can reverse. Changing the time window only changes this card.</div>
-      </div>
-    </details>
-    <small class="disclaimer">Market observations only. This tool cannot predict the next move or recommend a trade.</small>
-    </details>
-  </section>
   <section id="chart-box">
     <h2>BTC / USDT · Binance Spot</h2>
     <h1 id="price">&mdash;</h1>
@@ -274,20 +180,40 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
     <p id="chart-note">Waiting for a price history.</p><svg role="img" aria-label="Bitcoin price over the last five minutes or available history" viewBox="0 0 560 145" preserveAspectRatio="none"><defs><linearGradient id="fill" x2="0" y2="1"><stop id="tint" stop-color="#55e1bb" stop-opacity=".24"/><stop offset="1" stop-opacity="0"/></linearGradient></defs><path stroke="#26394a" d="M0 35H560M0 72H560M0 110H560"/><path id="area" fill="url(#fill)"/><path id="chart" fill="none" stroke-width="3"/></svg>
     <div class="row" id="moves"></div>
   </section>
-  <section>
-    <div><h2>Activity · last 30 seconds</h2>
-    <div id="metrics"></div>
-    <small id="summary"></small></div>
-  </section>
-  <section id="more-markets">
-    <div><h2>Connections &amp; context</h2><div id="feeds"></div></div>
-  </section>
+<div class="row alarm-tools">        <strong id="kpi-status" class="warn">Sound off</strong>
+        <div class="controls">
+          <button class="btn arm-btn" id="arm-sound-btn">Arm Sound</button>
+          <button class="btn test-btn" id="test-alarm-btn">Test Alarm</button>
+        </div>
+        <small id="kpi-cd">Checking repeat alerts…</small>
+        <span class="help">Keep this tab open. Background tabs can pause. Test Alarm plays a sample and enables sound.</span>
+        <div id="test-msg" role="status"></div>
+</div>
+<section id="metrics-view" aria-labelledby="inputs-title">
+  <div class="row">
+    <h1 id="inputs-title" tabindex="-1">Inputs &amp; Metrics</h1>
+    <div class="controls" id="inputs-copy"><button class="btn" id="copy-packet-btn">Copy AI Packet</button><span id="copy-msg" role="status"></span></div>
+  </div>
+  <p>Live refers to Binance spot. Each additional feed needs its own history. Collecting means the window is incomplete. Unavailable means there is no usable reading. Alarm counts cover up to 200 saved events in this browser.</p>
+<div class="row"><small>Earlier price range</small>      <div class="horizons" role="group" aria-label="Earlier price range">
+        <button id="view5" aria-pressed="true">5 min</button>
+        <button id="view15" aria-pressed="false">15 min</button>
+        <button id="view60" aria-pressed="false">1 hour</button>
+      </div>
+</div>
+  <div class="table-wrap">
+    <table id="input-metrics-table">
+      <thead><tr><th scope="col">Input</th><th scope="col">Current metric</th><th scope="col">Source or calculation</th></tr></thead>
+    </table>
+  </div>
+</section>
+<div class="history-area">
   <section id="more-events">
     <div><h2>Recent events · SGT</h2><div id="events"></div></div>
   </section>
   <section class="full" id="history-card">
     <div class="summary-head"><h2>Alert history <small>On this browser</small></h2>
-      <div class="controls" id="dashboard-copy"><button class="btn" id="export-csv-btn">Export CSV</button><button class="btn" id="copy-packet-btn">Copy AI Packet</button><span id="copy-msg" role="status"></span></div>
+      <div class="controls" id="dashboard-copy"><button class="btn" id="export-csv-btn">Export CSV</button></div>
     </div>
     <div class="kpis">
       <div class="kpi"><small>Alarms · 24 hours</small><strong id="kpi-24h">0</strong><span id="kpi-24h-sub"></span></div>
@@ -684,20 +610,6 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
     return `${info}\nCoinbase 30s ${aux.coin} | Venue ${venue} | Vol ${vscale.toFixed(2)}x`;
   }
 
-  function lines(id, rows) {
-    const box = el(id);
-    box.replaceChildren();
-    for (const [k, v] of rows) {
-      const r = document.createElement('div'), a = document.createElement('span'), b = document.createElement('strong');
-      r.className = 'row line';
-      a.textContent = k;
-      b.textContent = v ?? '\u2014';
-      if (/OFF|failed|Unavailable|Click Arm/.test(String(v))) b.className = 'warn';
-      r.append(a, b);
-      box.append(r);
-    }
-  }
-
   function fmtAge(ts) {
     const s = Math.max(0, Math.floor(Date.now() / 1000 - ts));
     if (s < 60) return `${s}s ago`;
@@ -712,123 +624,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
 
   let lastObs = null;
 
-  function renderReadiness(d) {
-    const bar = el('readiness-bar');
-    bar.replaceChildren();
-    const scale = Number((d && d.vol_scale) ?? 1.0);
-    const mv = (d && d.moves) || {};
-    const m30 = mv['30'], m90 = mv['90'];
-    const effE30 = CFG.early_30s * scale;
-    const effX90 = CFG.expansion_90s * scale;
-    const dom = (d && d.pressure != null) ? Math.max(d.pressure, 100 - d.pressure) : null;
-    const act = (d && (d.speed != null || d.volume != null)) ? Math.max(d.speed || 0, d.volume || 0) : null;
-
-    const pills = [
-      ['30s Move', m30 == null ? '\u2014' : `${m30 > 0 ? '+' : ''}${m30.toFixed(2)}% / ${effE30.toFixed(2)}%`, m30 != null && Math.abs(m30) >= effE30 ? (m30 > 0 ? 'hit-up' : 'hit-down') : ''],
-      ['90s Move', m90 == null ? '\u2014' : `${m90 > 0 ? '+' : ''}${m90.toFixed(2)}% / ${effX90.toFixed(2)}%`, m90 != null && Math.abs(m90) >= effX90 ? (m90 > 0 ? 'hit-up' : 'hit-down') : ''],
-      ['Taker Flow', dom == null ? '\u2014' : `${Math.round(dom)}% ${d.pressure >= 50 ? 'Buy' : 'Sell'} / ${CFG.dominance_percent}%`, dom != null && dom >= CFG.dominance_percent ? (d.pressure >= 50 ? 'hit-up' : 'hit-down') : ''],
-      ['Activity', act == null ? '\u2014' : `${act.toFixed(1)}x / ${CFG.activity_multiple}x`, act != null && act >= CFG.activity_multiple ? 'hit-warn' : ''],
-      ['Coinbase', aux.coin || '\u2014', ''],
-      ['Futures', aux.perp || '\u2014', ''],
-      ['Vol Scale', `${scale.toFixed(2)}x`, scale > 1.05 ? 'hit-warn' : ''],
-    ];
-    for (const [label, val, cls] of pills) {
-      const p = document.createElement('span'), st = document.createElement('strong');
-      p.className = 'pill' + (cls ? ' ' + cls : '');
-      p.textContent = label + ': ';
-      st.textContent = val;
-      p.append(st);
-      bar.append(p);
-    }
-  }
-
-  function explain(d) {
-    const a = d.moves?.['30'], m = d.moves?.['90'];
-    const scale = d.vol_scale ?? 1, p = d.pressure;
-    const activity = d.speed == null && d.volume == null ? null : Math.max(d.speed || 0, d.volume || 0);
-    const pressure = p == null ? null : Math.max(p, 100 - p);
-    const buying = p >= 50;
-    const direction = buying ? 1 : -1;
-    const side = buying ? 'Buying' : 'Selling';
-    const active = activity >= CFG.activity_multiple;
-    const strong = pressure >= CFG.dominance_percent;
-    const t30 = CFG.early_30s * scale, t90 = CFG.early_90s * scale;
-    const priceOK = direction * a > 0 && (direction * a >= t30 || direction * m >= t90);
-    const phase = d.phase || '';
-    const level = LABELS.findIndex(label => phase.startsWith(label));
-    const result = (state, title, note) => ({state,title,note,level,a,m,t30,t90,pressure,side,activity});
-    if (d.health === 'OFFLINE') return result('Offline','Monitoring paused','Waiting for fresh Bitcoin trades. The current move cannot be assessed.');
-    if (level > 0) {
-      const dir = phase.endsWith('UP') ? 'up' : 'down';
-      const w = d.trigger_window;
-      return result(LABELS[level], 'Bitcoin is moving ' + dir,
-        'Price moved ' + d.moves[w].toFixed(3) + '% in ' + w + ' seconds. ' +
-        (d.event ? 'A new alert was recorded.' : 'The signal is active. Repeat alerts may be muted.'));
-    }
-    if (phase.startsWith('Filtered')) return result('Checking','The move lacks confirmation','The available exchange data did not pass the confirmation checks. No new alarm.');
-    if (phase === 'Checking movement') return result('Checking','A move is being checked','The radar needs three consecutive checks in the same direction before a regular alert.');
-    if (phase === 'Activity easing') return result('Fading','The previous move has cooled','A quieter market alone does not confirm a reversal.');
-    if (d.health !== 'LIVE') return result('Starting','Building a price history','Some checks need more trades. Missing readings are shown as waiting.');
-    if (phase === 'Monitoring previous move') return result('Monitoring','Following the previous alert','The radar is checking whether the move continues or fades.');
-    if (pressure == null || a == null || m == null) return result('Watching','Waiting for more data','There is not enough information to assess all early warning checks.');
-    const moved = Math.abs(a) >= t30 || Math.abs(m) >= t90;
-    if (strong && !priceOK) return result('Watching',side + ' pressure is strong',
-      (active ? 'Trading is busy. ' : '') + (moved ? 'Price and pressure are not aligned over the required time windows.' : 'Price is below both early warning targets.') +
-      (active ? '' : ' Activity is also below target.'));
-    if (!strong && moved) return result('Watching','Price has moved quickly','Buying or selling pressure is below ' + CFG.dominance_percent + '%.' + (active ? '' : ' Activity is also below target.'));
-    if (strong && !active) return result('Watching',side + ' pressure is strong','The price move qualifies, but trading activity is below the early warning target.');
-    if (priceOK && strong && active) return result('Watching','Early checks met','The radar is checking direction and confirmation.');
-    return result('Watching',active ? 'Trading is busy, but price movement is small' : 'No rapid move detected',
-      'Neither price target has been reached. The radar checks for moves in both directions every second.');
-  }
-
-  // Describe only observed detector states. A signal and a delivered alarm are distinct.
-  function renderGuide(d) {
-    if (!d) return;
-    const g = explain(d);
-    put('state-tag', g.state);
-    el('state-tag').dataset.level = String(g.level);
-    put('headline', g.title);
-    put('check-help', 'Either price window + aligned flow + activity');
-    put('why', g.note);
-    const box = el('checks');
-    box.replaceChildren();
-    function meter(name, value, target, unit, digits) {
-      const card = document.createElement('div'), met = value != null && Math.abs(value) >= target;
-      card.className = 'measure' + (met ? ' met' : '');
-      const label = document.createElement('small'), reading = document.createElement('strong');
-      const track = document.createElement('div'), fill = document.createElement('i'), result = document.createElement('small');
-      label.textContent = name;
-      reading.textContent = value == null ? '—' : (unit === '%' && digits === 3 && value > 0 ? '+' : '') + value.toFixed(digits) + unit;
-      track.className = 'track';
-      fill.style.width = Math.min(100, Math.abs(value || 0) / target * 100) + '%';
-      track.append(fill);
-      result.className = 'result';
-      result.textContent = (value == null ? 'Waiting' : met ? 'Met' : 'Below') + ' · ' + Number(target.toFixed(digits)) + unit + ' target';
-      card.append(label, reading, track, result);
-      box.append(card);
-    }
-    meter('Price · 30 seconds',g.a,g.t30,'%',3);
-    meter('Price · 90 seconds',g.m,g.t90,'%',3);
-    meter(g.pressure == null ? 'Trade pressure' : g.side + ' pressure',g.pressure,CFG.dominance_percent,'%',1);
-    meter('Trading activity',g.activity,CFG.activity_multiple,'×',2);
-    const status = v => !v || v === 'Unavailable' || v === 'Connecting' ? 'waiting' : 'live';
-    const venues = {'CB+FUT':'Coinbase and futures','CB':'Coinbase only','FUT':'Futures only','Spot only':'Spot only','Off':'Disabled'};
-    const source = g.level > 0 ? '  ·  Signal support: ' + (venues[d.venue_confirm] || d.venue_confirm) : '';
-    put('venue-note', 'Coinbase ' + status(aux.coin) + '  ·  Futures ' + status(aux.perp) + source +
-      (d.health === 'OFFLINE' ? '  ·  Price feed offline' : '  ·  Price targets rise when the market is more volatile.'));
-    const scale = d.vol_scale ?? 1, shock = Math.min(scale, CFG.shock_scale_max);
-    const pair = (x,y,k,window) => (x*k).toFixed(3) + '% in ' + window + ' or ' + (y*k).toFixed(3) + '% in 90s';
-    put('cfg-line', 'Early ' + pair(CFG.early_30s,CFG.early_90s,scale,'30s') +
-      ' · Expansion ' + pair(CFG.expansion_5m,CFG.expansion_90s,scale,'5m') +
-      ' · Shock ' + pair(CFG.shock_30s,CFG.shock_90s,shock,'30s') +
-      ' · Volatility baseline ' + CFG.vol_baseline_30s + '% (floor ' + CFG.vol_scale_min + '×, cap ' + CFG.vol_scale_max + '×, shock cap ' + CFG.shock_scale_max + '×)' +
-      ' · Venue mode ' + CFG.venue_confirm_mode.toUpperCase() + ' · Repeat timer ' + CFG.cooldown_minutes + ' min');
-  }
-
   function renderSummary(nowSec) {
-    renderReadiness(lastObs);
-    renderGuide(lastObs);
     const s24 = nowSec - 86400, s7 = nowSec - 7 * 86400;
     const alarms24 = alertHistory.filter(r => r.level > 0 && r.ts >= s24);
     const alarms7 = alertHistory.filter(r => r.level > 0 && r.ts >= s7);
@@ -924,119 +720,6 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
     wrap.append(tbl);
   }
 
-  // Compare the latest price with three earlier samples. No votes enter the detector.
-  function combinedView(values) {
-    const names = ['5 minutes','15 minutes','1 hour'];
-    const signs = values.map(v => !Number.isFinite(v) ? null : Math.abs(v) < .005 ? 0 : Math.sign(v));
-    const [a,b,c] = signs;
-    const available = signs.filter(x => x !== null);
-    const describe = (title, meaning, watch, risk) => ({title,meaning,watch,risk,signs});
-    // A 5m move against a 15m move has retraced part of the previous ten minutes.
-    // Normalize both earlier prices to the current price so overlapping returns
-    // are never added together or treated as independent observations.
-    if (a && b && a === -b) {
-      const five = 1 / (1 + values[0] / 100);
-      const fifteen = 1 / (1 + values[1] / 100);
-      const share = Math.round(100 * Math.abs((1 - five) / (five - fifteen)));
-      const fraction = share < 1 ? 'less than 1%' : share > 99 ? 'almost all' : 'about ' + share + '%';
-      const falling = a < 0;
-      const hourly = c == null ? 'The hourly picture is still unknown.' :
-        c === 0 ? 'Price is close to where it was an hour ago.' :
-        c > 0 ? 'Bitcoin is still above its price an hour ago.' : 'Bitcoin is still below its price an hour ago.';
-      if (falling) return describe(
-        c === -1 ? 'The recovery is showing signs of weakness' :
-        c === 1 ? 'A pullback has trimmed the recent gain' : 'Bitcoin has given back part of its recent gain',
-        'In the last 5 minutes, Bitcoin gave back ' + fraction + ' of the gain from the preceding 10 minutes. ' + hourly,
-        'Watch whether the price climbs back to where it was 5 minutes ago or loses the rest of the 15-minute gain.',
-        c === -1 ? 'If the remaining gain disappears, the earlier decline could resume.' :
-        'A pullback can deepen, but the recent gain has not yet been erased.');
-      return describe(
-        c === 1 ? 'The pullback is easing' :
-        c === -1 ? 'A short rebound within a wider decline' : 'Bitcoin has recovered part of its recent loss',
-        'In the last 5 minutes, Bitcoin recovered ' + fraction + ' of the loss from the preceding 10 minutes. ' + hourly,
-        'Watch whether Bitcoin can regain its price from 15 minutes ago or falls back toward its price from 5 minutes ago.',
-        c === -1 ? 'The rebound could fade while the wider decline continues.' :
-        'The bounce has not yet erased the recent loss.');
-    }
-    if (available.length < 3) {
-      const missing = names.filter((_,i) => signs[i] === null).join(' and ');
-      const pair = a && a === b;
-      return describe(pair ? (a > 0 ? 'Short-term gains are holding' : 'Short-term losses remain') : 'Waiting for more price history',
-        pair ? 'The 5-minute and 15-minute changes agree. The hourly direction is unknown.' :
-        'There is too little information to judge the wider move.',
-        'Waiting for ' + missing + ' of price history.',
-        'A missing reading tells us nothing about price direction.');
-    }
-    if (!a && !b && !c) return describe('Little change across all three periods',
-      'Bitcoin is close to each earlier price. No direction stands out.',
-      'Watch whether a move away from this price lasts beyond the first few minutes.',
-      'Prices may have moved sharply and returned to the same level.');
-    if (a && a === b && b === c) {
-      return a > 0 ? describe('Gains are holding across all three periods',
-        'Bitcoin is above all three earlier prices. The latest five minutes have added to the hourly gain.',
-        'Watch whether Bitcoin keeps its latest gain or slips back below its price from 5 minutes ago.',
-        'All three readings overlap. They cannot tell us how long the rise will last.') :
-        describe('Losses remain across all three periods',
-        'Bitcoin is below all three earlier prices. The latest five minutes have added to the hourly loss.',
-        'Watch whether Bitcoin can recover its price from 5 minutes ago and hold it.',
-        'The decline may reverse even while the longer readings remain negative.');
-    }
-    if (a && a === b && c === -a) {
-      return a > 0 ? describe('A recovery is developing, but the hourly loss remains',
-        'The recent rise has recovered some of the earlier drop. Bitcoin still has ground to make up.',
-        'Watch whether Bitcoin regains its price from an hour ago while the shorter gains hold.',
-        'The recovery could stall before the hourly loss is erased.') :
-        describe('A pullback is eating into the hourly gain',
-        'The decline has reduced the earlier gain, but Bitcoin is still above its price from an hour ago.',
-        'Watch whether Bitcoin holds above the earlier hourly price or gives up the remaining gain.',
-        'The pullback could deepen. A lasting downturn is still unconfirmed.');
-    }
-    if (!a) return describe('Little net change in the last 5 minutes',
-      b > 0 ? 'Bitcoin has held most of its 15-minute gain, with little change in the last 5 minutes.' :
-      b < 0 ? 'Bitcoin is nearly flat over the last 5 minutes, but the 15-minute loss remains.' :
-      'The price is close to both recent readings despite a change over the hour.',
-      'Watch which direction the price takes as it moves away from this level.',
-      'A pause alone cannot confirm a reversal.');
-    if (!b) return describe('Bitcoin is back near its price from 15 minutes ago',
-      a > 0 ? 'A recent bounce has undone most of the earlier dip.' : 'A recent drop has erased most of the earlier rise.',
-      'Watch whether the latest move continues beyond that earlier price.',
-      'The price could swing back through this level.');
-    return describe(a > 0 ? 'A rise has brought Bitcoin back near its hourly starting price' :
-      'A decline has brought Bitcoin back near its hourly starting price',
-      'The recent move has offset an earlier move in the opposite direction.',
-      'Watch whether Bitcoin moves beyond its price from an hour ago and stays there.',
-      'A nearly flat hour can hide large moves in both directions.');
-
-  }
-
-  function renderCombined(d) {
-    const offline = d.health === 'OFFLINE' || !Number.isFinite(d.price);
-    const values = [300,900,3600].map(k => offline ? null : d.moves?.[k] ?? null);
-    const approx = !offline && values[2] == null && Number.isFinite(d.hourEstimate);
-    if (approx) values[2] = d.hourEstimate;
-    const result = combinedView(values);
-    const [short,medium] = result.signs;
-    el('tf-method').hidden = !(short && medium && short === -medium);
-    if (short && medium && short === -medium) {
-      const reference = i => (d.price / (1 + values[i] / 100)).toLocaleString('en-US', {
-        minimumFractionDigits: 2, maximumFractionDigits: 2
-      });
-      result.watch = short < 0 ?
-        'A return to ' + reference(0) + ' USDT would undo the latest dip. A fall to ' + reference(1) + ' would erase the 15-minute gain.' :
-        'A rise to ' + reference(1) + ' USDT would erase the 15-minute loss. A return to ' + reference(0) + ' would undo the bounce.';
-    }
-    ['five','fifteen','hour'].forEach((id,i) => {
-      const n = result.signs[i], v = values[i];
-      put(id,(i===2 && approx ? '≈ ' : '') + (n == null ? (offline ? '—' : 'Waiting') :
-        !n ? 'Flat' : (n > 0 ? '▲ +' : '▼ −') + Math.abs(v).toFixed(2) + '%'));
-      el(id).className = n > 0 ? 'up' : n < 0 ? 'down' : 'muted';
-    });
-    put('tf-title',offline ? 'Price comparison paused' : result.title);
-    put('tf-meaning',offline ? 'The radar needs a fresh Bitcoin price.' : result.meaning);
-    put('tf-watch',offline ? 'Wait for the live price feed to return.' : result.watch);
-    put('tf-risk',offline ? 'No current assessment is available.' : result.risk);
-    put('tf-note',approx ? '≈ The hourly reading is estimated from a nearby minute price.' : '');
-  }
   function computeHourlyMove(p, nowSec) {
     if (detector.rows.length > 3600) return detector.rows[detector.rows.length - 3601][1] ? 100 * (p / detector.rows[detector.rows.length - 3601][1] - 1) : null;
     if (!minuteRefs.length) return null;
@@ -1056,111 +739,14 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
     el(id).addEventListener('click', () => {
       horizon = seconds;
       for (const [size,key] of windows) el(key).setAttribute('aria-pressed', String(size === seconds));
-      renderCompanion(lastObs);
+      renderInputMetrics(lastObs, lastNowSec);
     });
-  }
-
-  function marketView(d, rows, seconds, feeds) {
-    const span = seconds === 3600 ? '1 hour' : seconds / 60 + ' minutes';
-    const paused = !d || d.health === 'OFFLINE' || !Number.isFinite(d.price);
-    const left = Math.max(0, seconds + 1 - rows.length);
-    const phase = d?.phase || '';
-    const shock = phase.startsWith('SHOCK');
-    if (paused || d.health !== 'LIVE' || left || d.moves?.[seconds] == null || d.moves?.[90] == null || d.moves?.[30] == null) {
-      return {
-        title: paused ? 'Waiting for fresh prices' : 'Building the ' + seconds/60 + '-minute view',
-        pace: paused ? 'No current price range is available.' : 'This view needs ' + span + ' of price history.',
-        watch: paused ? 'Wait for live prices to return.' : seconds > 300 ? 'Select a shorter window to see available data.' : 'Leave this tab open while the price history builds.',
-        change: paused ? 'The range will update when the feed recovers.' : 'The range appears automatically once enough prices are available.',
-        risk: !paused && shock ? 'A sharp move is active. See the radar alert above.' : 'Incomplete data cannot establish a trend.',
-        evidence: 'Insufficient spot history or price feed offline.'
-      };
-    }
-    const last = rows.length - 1;
-    // Keep the newest 30 seconds out of the reference range.
-    let low = Infinity, high = -Infinity;
-    for (let i=last-seconds;i<=last-30;i++) {
-      low = Math.min(low,rows[i][1]);
-      high = Math.max(high,rows[i][1]);
-    }
-    const price = d.price, a = d.moves[30], m = d.moves[90], longer = d.moves[seconds];
-    const prior = 100 * (rows[last-30][1] / rows[last-60][1] - 1);
-    const sign = v => Math.abs(v) < .005 ? 0 : Math.sign(v);
-    const pct = v => (v > 0 ? '+' : '') + v.toFixed(3) + '%';
-    const dir = sign(m) === sign(longer) ? sign(m) : 0;
-    const outside = price > high ? 1 : price < low ? -1 : 0;
-    const up = dir > 0;
-    const title = dir ? (up ? 'Bitcoin is up' : 'Bitcoin is down') + ' across both time frames' :
-      sign(m) && sign(longer) ? 'The short and longer moves disagree' : 'No clear direction across both time frames';
-    let pace = 'Price barely changed in the last 30 seconds.';
-    if (sign(a)) {
-      const direction = a > 0 ? 'rise' : 'fall';
-      if (!sign(prior)) pace = 'A ' + direction + ' followed a quiet 30 seconds.';
-      else if (sign(a) !== sign(prior)) pace = 'Price changed direction in the last 30 seconds.';
-      else pace = 'The ' + direction + (Math.abs(Math.abs(a)-Math.abs(prior)) < .005 ? ' continued at a similar pace.' :
-        Math.abs(a) > Math.abs(prior) ? ' sped up in the last 30 seconds.' : ' slowed in the last 30 seconds.');
-    }
-    const flow = d.pressure == null ? 0 : d.pressure >= CFG.dominance_percent ? 1 :
-      100 - d.pressure >= CFG.dominance_percent ? -1 : 0;
-    const side = outside || dir;
-    const edge = side > 0 ? 'high' : 'low';
-    const beyond = side > 0 ? 'above' : 'below';
-    const priceText = value => value.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-    const level = side > 0 ? high : low;
-    let watch, change;
-    if (outside) {
-      watch = 'Bitcoin is ' + beyond + ' the earlier ' + edge + ' of ' + priceText(level) + ' USDT. Watch whether it stays there.';
-      change = 'A return inside the earlier range would weaken this move.';
-    } else if (dir) {
-      watch = 'Watch whether Bitcoin moves ' + beyond + ' the earlier ' + edge + ' of ' + priceText(level) + ' USDT.';
-      change = 'If the 90-second move turns ' + (up ? 'negative' : 'positive') + ', the two time frames may stop agreeing.';
-    } else {
-      watch = low === high ? 'Watch for a move away from ' + priceText(low) + ' USDT.' :
-        'Watch whether price stays inside the range or moves beyond either end.';
-      change = 'A clearer direction would mean the 90-second and ' + seconds/60 + '-minute moves both rise or both fall.';
-    }
-    const cb = parseFloat(feeds.coin), fut = parseFloat(feeds.perp);
-    const limited = !Number.isFinite(cb) || !Number.isFinite(fut);
-    let risk = 'A move past a recent high or low can quickly reverse.';
-    if (shock) risk = 'A sudden price jump or drop is underway. Prices may change sharply again.';
-    else if (phase.startsWith('Filtered')) risk = 'The move failed the radar’s exchange checks. Other markets do not confirm it.';
-    else if (limited) risk = 'An exchange feed is missing. The radar may issue an alert with less confirmation.';
-    else if (outside && dir && outside !== dir) risk = 'The latest move goes against the wider direction. It may be short-lived.';
-    else if (side && (side*cb < 0 || side*fut < 0)) risk = 'The ' + (side*cb < 0 ? 'Coinbase price change' : 'futures trading pressure') + ' points the other way.';
-    else if (side && flow === -side) risk = 'Most recent trading volume came from the opposite side of this move.';
-    else if (side && !flow) risk = 'Recent buying or selling pressure is too weak to confirm a regular alert.';
-    else if (!dir) risk = 'A short price move alone gives little evidence of a lasting trend.';
-    if (low === high && outside) change = 'A move back to ' + priceText(level) + ' USDT would erase the break from the previous price.';
-    if (phase === 'Activity easing') pace = 'The last radar signal has faded. That alone does not confirm a reversal.';
-    return {title, pace: 'Over ' + span + ' ' + pct(longer) + ' · Over 90 seconds ' + pct(m) + '. ' + pace,
-      low,high,price,watch,change,risk,
-      evidence: 'Previous 30s ' + pct(prior) + ' · Latest 30s ' + pct(a) + ' · Coinbase ' + feeds.coin +
-        ' · Futures ' + feeds.perp + ' · Radar phase ' + phase};
-  }
-
-  function renderCompanion(d) {
-    const view = marketView(d,detector.rows,horizon,aux);
-    put('outlook',view.title);
-    for (const key of ['pace','watch','change','risk','evidence']) put(key,view[key]);
-    el('range-wrap').hidden = view.price == null;
-    if (view.price == null) return;
-    const fmt = n => n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-    put('range-name',view.price > view.high ? 'Above earlier high' : view.price < view.low ? 'Below earlier low' : 'Inside earlier range');
-    put('now-price',fmt(view.price) + ' USDT');
-    put('low','Low ' + fmt(view.low));
-    put('high','High ' + fmt(view.high));
-    const min = Math.min(view.low,view.price), max = Math.max(view.high,view.price);
-    const position = n => max === min ? 50 : (n-min)*100/(max-min);
-    el('band').style.left = position(view.low) + '%';
-    el('band').style.width = (position(view.high)-position(view.low)) + '%';
-    el('marker').style.left = position(view.price) + '%';
   }
 
   function renderUI(nowSec, d, health) {
     lastNowSec = nowSec;
     const hourEstimate = d.moves?.[3600] == null && d.price ? computeHourlyMove(d.price, nowSec) : null;
     lastObs = Object.assign({}, d, { health, hourEstimate });
-    renderCombined(lastObs);
     const warnMsg = health === 'OFFLINE'
       ? 'Spot stream disconnected. Reconnecting automatically...'
       : health === 'WARMING UP'
@@ -1207,24 +793,6 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
       el('moves').append(r);
     }
 
-    const mul = x => (x == null ? '\u2014' : `${x.toFixed(1)}\u00d7`);
-    lines('metrics', [
-      ['Trade speed', mul(d.speed)],
-      ['Aggressive buying', d.pressure == null ? '\u2014' : `${d.pressure.toFixed(0)}%`],
-      ['Spot volume', mul(d.volume)],
-      ['Coinbase change', aux.coin],
-      ['Futures net flow', aux.perp],
-      ['Liquidation reports', aux.liq],
-      ['Volatility regime', d.vol_scale != null ? `${Number(d.vol_scale).toFixed(2)}\u00d7${d.vol_30s != null ? ` (\u03c330s ${Number(d.vol_30s).toFixed(3)}%)` : ''}` : '\u2014'],
-    ]);
-    put('summary', d.pressure == null ? 'Waiting for a baseline.' : d.pressure >= 65 ? 'Buyers dominate recent spot volume.' : d.pressure <= 35 ? 'Sellers dominate recent spot volume.' : 'No strong imbalance in spot volume.');
-    lines('feeds', [
-      ['Venue gate', d.venue_confirm || 'Watching'],
-      ['Browser Alarm', aux.browser],
-      ['Open interest \u00b7 1 min', aux.oi],
-      ['Spot history', `${Math.min(3600, Math.max(0, (d.seconds || 1) - 1))} sec`],
-    ]);
-
     const evBox = el('events');
     evBox.replaceChildren();
     if (!events.length) {
@@ -1238,7 +806,6 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
       }
     }
     renderSummary(nowSec);
-    renderCompanion(lastObs);
     if (!metricsView.hidden) renderInputMetrics(lastObs, nowSec);
   }
 
@@ -1626,33 +1193,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
     }
   }
 
-  const chartCard = el('chart-box');
-  const chartNext = chartCard.nextElementSibling;
-  function showDashboardView() {
-    const viewingMetrics = new URLSearchParams(location.search).get('view') === 'inputs';
-    if (viewingMetrics) el('inputs-chart').append(chartCard);
-    else el('dashboard-grid').insertBefore(chartCard, chartNext);
-    el(viewingMetrics ? 'inputs-copy' : 'dashboard-copy').append(el('copy-packet-btn'), el('copy-msg'));
-    metricsView.hidden = !viewingMetrics;
-    el('dashboard-grid').hidden = viewingMetrics;
-    el('inputs-link').hidden = viewingMetrics;
-    el('dashboard-link').hidden = !viewingMetrics;
-    document.title = viewingMetrics ? 'Inputs & Metrics · BTC Expansion Radar' : 'BTC Trading Companion · Bitcoin Expansion Radar';
-    if (viewingMetrics) renderInputMetrics(lastObs, lastNowSec);
-  }
-
-  for (const id of ['inputs-link', 'dashboard-link']) {
-    el(id).addEventListener('click', event => {
-      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      history.pushState(null, '', event.currentTarget.href);
-      showDashboardView();
-      window.scrollTo(0, 0);
-      el(metricsView.hidden ? 'inputs-link' : 'inputs-title').focus({preventScroll:true});
-    });
-  }
-  window.addEventListener('popstate', showDashboardView);
-  showDashboardView();
+  renderInputMetrics(lastObs, lastNowSec);
 
   function startSampling() {
     setInterval(() => {
