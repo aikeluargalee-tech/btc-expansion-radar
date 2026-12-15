@@ -172,7 +172,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
 <div id="warning" hidden></div>
 <section id="metrics-view" hidden aria-labelledby="inputs-title">
   <h1 id="inputs-title" tabindex="-1">Inputs &amp; Metrics</h1>
-  <p>Live readings, calculation windows, and alert thresholds used by the radar. Unavailable readings appear explicitly so they can be distinguished from zero.</p>
+  <p>Live refers to Binance spot. Each additional feed needs its own history. Collecting means the window is incomplete. Unavailable means there is no usable reading. Alarm counts cover up to 200 saved events in this browser.</p>
   <div class="table-wrap">
     <table id="input-metrics-table">
       <thead><tr><th scope="col">Input</th><th scope="col">Current metric</th><th scope="col">Source or calculation</th></tr></thead>
@@ -347,7 +347,14 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
   }
 
   let alertHistory = loadJson(ALERTS_KEY, []);
-  let persistedState = loadJson(STATE_KEY, { side: 0, level: 0, last: 0, sent: {} });
+  if (!Array.isArray(alertHistory)) alertHistory = [];
+  alertHistory = alertHistory.filter(r => r && Number.isFinite(r.ts) && [0,1,2,3].includes(r.level) && [1,-1].includes(r.side));
+  let persistedState = loadJson(STATE_KEY, null);
+  if (!persistedState?.sent || typeof persistedState.sent !== 'object') persistedState = null;
+  for (const key of ['1','-1']) {
+    const entry = persistedState?.sent[key];
+    if (entry != null && (!Array.isArray(entry) || ![1,2,3].includes(entry[0]) || !Number.isFinite(entry[1]))) delete persistedState.sent[key];
+  }
 
   class RadarEngine {
     constructor(cfg, state) {
@@ -567,6 +574,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
   const cb = [];
   const perp = [];
   const liq = [];
+  let liquidationStart = null;
   const events = [];
   const aux = { coin: 'Connecting', perp: 'Connecting', liq: 'Connecting', oi: 'Sampling', browser: 'Click Arm Sound' };
 
@@ -1277,7 +1285,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
       perpVol = perp.reduce((acc, x, i) => i ? acc + x[1] : acc, 0);
       perpNet = perp.reduce((acc, x, i) => i ? acc + x[2] : acc, 0);
       aux.perp = `${perpNet >= 0 ? '+' : ''}${perpNet.toFixed(1)} BTC`;
-      aux.liq = String(liq.length);
+      aux.liq = liquidationStart != null && now - liquidationStart >= 30 ? String(liq.length) : 'Unavailable';
     } else {
       aux.perp = 'Unavailable';
       aux.liq = 'Unavailable';
@@ -1336,6 +1344,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
         clearTimeout(openGuard);
         retry = 1000;
         aux.futures_src = src.name;
+        liquidationStart = src.name === 'Binance' ? Date.now()/1000 : null;
         if (src.name === 'OKX') {
           ws.send(JSON.stringify({
             op: 'subscribe',
@@ -1363,6 +1372,10 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
             appendTick(perp, [now, qty, qty * (y.m ? -1 : 1)]);
           } else if (y.e === 'forceOrder') liq.push(now);
         } else {
+          if (x.arg?.channel === 'liquidation-orders' && x.event) {
+            liquidationStart = x.event === 'subscribe' ? now : null;
+            liq.length = 0;
+          }
           if (x.event || !Array.isArray(x.data)) return;
           const ch = x.arg && x.arg.channel;
           if (ch === 'trades') {
@@ -1387,6 +1400,8 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
         clearTimeout(openGuard);
         if (pingTimer) clearInterval(pingTimer);
         perp.length = 0; liq.length = 0;
+        liquidationStart = null;
+        aux.futures_src = null;
         idx = (idx + 1) % sources.length;
         const delay = idx === 0 ? retry : 400;
         if (idx === 0) retry = Math.min(30000, retry * 2);
@@ -1398,7 +1413,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
   }
 
   async function pollOI() {
-    let prevSrc = null, prev = null;
+    let prevSrc = null, prev = null, previousTime = null;
     while (true) {
       let src = null, v = null;
       try {
@@ -1414,12 +1429,20 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
           if (row && row.oiCcy != null) { src = 'OKX'; v = Number(row.oiCcy); }
         } catch {}
       }
-      if (v !== null && Number.isFinite(v)) {
-        if (src !== prevSrc) { prev = null; prevSrc = src; }
+      const sampledAt = Date.now()/1000;
+      if (Number.isFinite(v) && v > 0) {
+        const gap = sampledAt - previousTime;
+        if (src !== prevSrc || gap < 55 || gap > 80) prev = null;
+        prevSrc = src;
+        previousTime = sampledAt;
+        aux.oiTime = sampledAt;
+        aux.oiSrc = src;
+        aux.oiGap = prev ? Math.round(gap) : null;
         aux.oi = prev ? `${((v / prev - 1) * 100 >= 0 ? '+' : '')}${((v / prev - 1) * 100).toFixed(2)}%` : 'Sampling';
         prev = v;
       } else {
         prevSrc = null;
+        aux.oiTime = aux.oiSrc = aux.oiGap = null;
         prev = null;
         aux.oi = 'Unavailable';
       }
@@ -1444,7 +1467,10 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
       if (Array.isArray(k1s) && k1s.length > 1) {
         const usable = k1s.slice(0, -1);
         for (const k of usable) {
-          detector.seedRow([Math.floor(k[0] / 1000), Number(k[4]), Number(k[5]), Number(k[9]), Number(k[8])]);
+          const row = [Math.floor(k[0] / 1000), Number(k[4]), Number(k[5]), Number(k[9]), Number(k[8])];
+          if (!row.every(Number.isFinite) || row[0] >= Date.now()/1000 || row[1] <= 0 ||
+              row[2] < row[3] || row[3] < 0 || row[4] < 0) continue;
+          detector.seedRow(row);
         }
         // History cannot establish a live connection. Wait for a spot trade.
       }
@@ -1475,7 +1501,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
     const activity = [d?.speed, d?.volume].filter(Number.isFinite);
     const hasFutures = Number.isFinite(ctx.perp_vol_30s) && ctx.perp_vol_30s > 0 && Number.isFinite(ctx.perp_net_30s);
     const futBuy = hasFutures ? 50 + 50 * ctx.perp_net_30s / ctx.perp_vol_30s : null;
-    const last = alertHistory.find(r => r.level > 0);
+    const last = alertHistory.find(r => r.level > 0 && r.ts <= nowSec);
     const alarms = after => alertHistory.filter(r => r.level > 0 && r.ts >= after && r.ts <= nowSec);
     const counts = (items, field, value) => items.filter(r => r[field] === value).length;
     const day = alarms(nowSec - 86400), week = alarms(nowSec - 604800);
@@ -1491,6 +1517,8 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
         ['Last spot message age', fmt(ctx.spotAge, ' s', 1), 'Time since the browser received a valid trade'],
         ['Last Coinbase message age', fmt(ctx.coinAge, ' s', 1), 'Time since the browser received a retained Coinbase tick'],
         ['Last futures message age', fmt(ctx.futuresAge, ' s', 1), 'Time since the browser received a retained futures trade'],
+        ['Coinbase · 30s window', ctx.coinWindow ?? 'Connecting', 'Needs a reference tick and a tick less than 10 seconds old'],
+        ['Futures · 30s window', ctx.futuresWindow ?? 'Connecting', 'A gap of 10 seconds or longer restarts collection'],
         ['Spot history available', hasSpot ? fmt(Math.max(0, d.seconds - 1), ' s', 0) : pending, 'Contiguous history available to the radar'],
         ['Hourly reference', moves[3600] != null ? 'One-second samples' : d?.hourEstimate != null ? 'Estimated' : pending, 'Nearest Binance minute open within 30 seconds when an exact reference is missing'],
       ]],
@@ -1501,7 +1529,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
         ['Preceding 30-second move', prev30 && prev60 ? ret(100 * (prev30 / prev60 - 1)) : pending, 'From 60 seconds ago to 30 seconds ago'],
         ['Price 5 minutes earlier', fmt(prev5m, ' USDT'), 'Reference for undoing the latest 5-minute move'],
         ['Price 15 minutes earlier', fmt(prev15m, ' USDT'), 'Reference for undoing the latest 15-minute move'],
-        ['Previous 10-minute move retraced', fmt(retracement, '%', 1), 'Latest 5-minute reversal as a share of the preceding 10-minute price move'],
+        ['Previous 10-minute move retraced', prev5m && prev15m && retracement == null ? (prev5m === prev15m ? 'No prior move' : 'No reversal') : fmt(retracement, '%', 1), 'Latest 5-minute reversal as a share of the preceding 10-minute price move'],
         ['Companion range low', fmt(recentRange.length ? Math.min(...recentRange) : null, ' USDT'), 'Selected ' + horizon / 60 + '-minute window, excluding the most recent 30 seconds'],
         ['Companion range high', fmt(recentRange.length ? Math.max(...recentRange) : null, ' USDT'), 'Same sampled window as the range low'],
         ['Price versus earlier range', recentRange.length ? lastPrice > Math.max(...recentRange) ? 'Above' : lastPrice < Math.min(...recentRange) ? 'Below' : 'Inside' : pending, 'Current spot sample compared with the range above'],
@@ -1513,18 +1541,18 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
         ['Spot volume', fmt(d?.volume, '×'), '30s BTC volume rate relative to preceding baseline'],
         ['Activity used by radar', fmt(activity.length ? Math.max(...activity) : null, '×'), 'Larger of trade speed and spot volume'],
         ['Coinbase price change', ret(ctx.coinbase_30s), 'Coinbase BTC/USD · 30s'],
-        ['Futures source', aux.futures_src ?? pending, 'Current futures connection'],
+        ['Futures source', ctx.source ?? pending, 'Connected exchange. Check the futures window for readiness.'],
         ['Futures net flow', fmt(ctx.perp_net_30s, ' BTC', 1), 'Buyer-initiated minus seller-initiated volume · 30s'],
         ['Futures total volume', fmt(ctx.perp_vol_30s, ' BTC', 1), 'Buyer- plus seller-initiated volume · 30s'],
         ['Futures taker buy share', fmt(futBuy, '%', 1), '30s · calculated from total and net futures volume'],
         ['Futures taker sell share', fmt(futBuy == null ? null : 100 - futBuy, '%', 1), 'Complement of futures taker buy share'],
-        ['Liquidation reports', aux.liq ?? pending, 'Reports received during the last 30s'],
-        ['Open interest change', aux.oi ?? pending, 'Change between consecutive polls about one minute apart'],
+        ['Liquidation reports', ctx.liq ?? pending, 'BTC reports received in 30s with a ready futures window and active subscription'],
+        ['Open interest change', ctx.oi ?? pending, ctx.oiGap ? ctx.oiSrc + ' · ' + ctx.oiGap + ' s between polls' : (ctx.oiSrc || 'Binance or OKX') + ' · needs two polls about a minute apart on the same exchange'],
       ]],
       ['Alert rules and readiness', [
         ['Radar phase', d?.phase ?? 'Connecting', 'Current detector assessment'],
-        ['Exchange confirmation', d?.venue_confirm ?? pending, 'Current venue gate result or waiting state'],
-        ['Venue mode', CFG.venue_confirm_mode.toUpperCase(), 'Configured auxiliary venue requirement'],
+        ['Exchange confirmation', !hasSpot ? pending : d.phase?.startsWith('Filtered') ? 'Failed · ' + d.venue_confirm : d.venue_confirm ?? pending, 'Watching means no candidate is under review. A failed check blocks the alert.'],
+        ['Venue mode', CFG.venue_confirm_mode.toUpperCase(), 'Regular alerts use available feeds only. Without either feed, spot alone can trigger.'],
         ['Spot volatility', fmt(d?.vol_30s, '%', 3), 'Root mean square of sampled 30s price changes'],
         ['Volatility multiplier', fmt(scale, '×'), 'Scales Early and Expansion price thresholds'],
         ['Shock multiplier', fmt(shockScale, '×'), 'Volatility multiplier capped for Shock'],
@@ -1540,8 +1568,8 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
       ]],
       ['Alarm delivery and history', [
         ['Browser sound', audioCtx?.state === 'running' ? 'Armed' : 'Off', 'Current tab audio status'],
-        ['Up repeat cooldown', fmt(cooldown(1), ' s', 0), 'Time remaining for the up direction'],
-        ['Down repeat cooldown', fmt(cooldown(-1), ' s', 0), 'Time remaining for the down direction'],
+        ['Up repeat cooldown', fmt(cooldown(1), ' s', 0), 'Up alerts of higher severity can bypass this timer'],
+        ['Down repeat cooldown', fmt(cooldown(-1), ' s', 0), 'Down alerts of higher severity can bypass this timer'],
         ['24-hour alarm count', String(day.length), counts(day, 'level', 1) + ' Early · ' + counts(day, 'level', 2) + ' Expansion · ' + counts(day, 'level', 3) + ' Shock'],
         ['7-day alarm count', String(week.length), counts(week, 'side', 1) + ' up · ' + counts(week, 'side', -1) + ' down'],
         ['Latest alarm', last ? last.label + ' ' + last.dir : 'None recorded', last ? fmtSGT(last.ts, true) + ' SGT' : 'Recorded in this browser'],
@@ -1618,9 +1646,22 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
       const fresh = spot.last && now >= spot.last && now - spot.last < 10;
       lastSec = t;
       const ctx = updateContext(now);
+      if (aux.oiTime != null && (now < aux.oiTime || now - aux.oiTime > 80)) {
+        aux.oi = 'Unavailable';
+        aux.oiGap = aux.oiSrc = null;
+      }
+      const windowStatus = (ticks, value) => {
+        if (Number.isFinite(value)) return 'Ready';
+        if (!ticks.length || now < ticks.at(-1)[0] || now - ticks.at(-1)[0] >= 10) return 'Unavailable';
+        const left = Math.ceil(30 - (now - ticks[0][0]));
+        return left > 0 ? 'Collecting · ' + left + ' s left' : 'Unavailable';
+      };
       const messageAge = timestamp => Number.isFinite(timestamp) && timestamp <= now ? now - timestamp : null;
       const metricContext = {
         ...ctx,
+        coinWindow: windowStatus(cb, ctx.coinbase_30s),
+        futuresWindow: windowStatus(perp, ctx.perp_vol_30s),
+        source: aux.futures_src, liq: aux.liq, oi: aux.oi, oiGap: aux.oiGap, oiSrc: aux.oiSrc,
         spotAge: messageAge(spot.last),
         coinAge: messageAge(cb.at(-1)?.[0]),
         futuresAge: messageAge(perp.at(-1)?.[0])
@@ -1632,7 +1673,8 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #ff
       }
       if (detector.rows.length) {
         const prevT = detector.rows[detector.rows.length - 1][0];
-        if (t <= prevT) return;
+        if (t === prevT) return;
+        if (t < prevT) detector.reset();
         if (t - prevT > 1 && t - prevT <= 5) {
           for (let k = prevT + 1; k < t; k++) detector.seedRow([k, detector.rows[detector.rows.length - 1][1], 0, 0, 0]);
         }
